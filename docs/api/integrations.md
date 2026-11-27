@@ -212,9 +212,3 @@ Must be used within MCPWebProvider.
 ```ts
 useMCPWeb(): MCPWebContextValue
 ```
-
-### MCPWebContext
-
-*Variable* — `packages/integrations/react/src/mcp-web-context.ts`
-
-React context for sharing MCPWeb instance across component tree.
