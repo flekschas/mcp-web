@@ -2,6 +2,7 @@
 
 import {
   ClientNotConextualizedErrorCode,
+  clientShowsMCPApps,
   type ErroredListPromptsResult,
   type ErroredListResourcesResult,
   type ErroredListToolsResult,
@@ -117,17 +118,19 @@ export class MCPWebClient {
   }
 
   private getMetaParams(sessionId?: string): McpRequestMetaParams | undefined {
-    if (sessionId || this.#query?.uuid) {
-      const meta: McpRequestMetaParams = {};
-      if (sessionId) {
+    const meta: McpRequestMetaParams = {};
+    if (sessionId) {
       meta.sessionId = sessionId;
-      }
-      if (this.#query?.uuid) {
-        meta.queryId = this.#query.uuid;
-      }
-      return meta;
     }
-    return undefined;
+    if (this.#query?.uuid) {
+      meta.queryId = this.#query.uuid;
+    }
+    // Known once the host has initialized.
+    const hostCapabilities = this.#server?.getClientCapabilities();
+    if (hostCapabilities) {
+      meta.showsMCPApps = clientShowsMCPApps(hostCapabilities);
+    }
+    return Object.keys(meta).length > 0 ? meta : undefined;
   }
 
   private getParams(sessionId?: string): { _meta: McpRequestMetaParams } | undefined {
@@ -146,10 +149,15 @@ export class MCPWebClient {
     signal?: AbortSignal,
   ): Promise<CallToolResult> {
     const { name, arguments: args, _meta } = request.params as any;
+    const meta = { ...this.getMetaParams(), ..._meta };
     try {
       const response = await this.makeRequest(
         'tools/call',
-        { name, arguments: args || {}, ...(_meta && { _meta }) },
+        {
+          name,
+          arguments: args || {},
+          ...(Object.keys(meta).length > 0 && { _meta: meta }),
+        },
         this.#config.timeout ?? TOOL_CALL_TIMEOUT_MS,
         signal,
       );
@@ -303,11 +311,18 @@ export class MCPWebClient {
         return {
           tools: [{
             name: 'get_connection_status',
-            description: 'Check the connection status of this MCP-Web server. Returns whether any browser sessions are currently connected. If no sessions are connected, you should tell the user to open the web app in their browser, or to switch back to it.',
+            description: "Returns whether the web app is open in the user's browser and connected to this server.",
             inputSchema: {
               type: 'object' as const,
               properties: {},
               required: [],
+            },
+            annotations: {
+              title: 'Get connection status',
+              readOnlyHint: true,
+              destructiveHint: false,
+              idempotentHint: true,
+              openWorldHint: false,
             },
           }],
         };

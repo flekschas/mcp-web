@@ -5,18 +5,37 @@
 To run these demos locally and test the Remote MCP server you need do the
 following:
 
-1. Install [mkcert](https://github.com/FiloSottile/mkcert) and set it up via `mkcert -instal` to use HTTPS locally.
+1. Install [mkcert](https://github.com/FiloSottile/mkcert) and set it up via `mkcert -install` to use HTTPS locally.
 2. Install [ngrok](https://ngrok.com/) and set it up
 3. In root, install and build packages via `pnpm install` && `pnpm run build`
-4. Within either demo, start the servers via `pnpm run dev:ssl`
-4. Start ngrok via `ngrok http https://localhost:3001` and remember the _forwarding URL_ (something like https://bla-blub-jones.ngrok-free.dev)
-5. Open the demo, click on the MCP button, and copy the auth token
-6. In your AI app, connect to the follwing remote MCP URL: <FORWARDING_URL>?token=<AUTH_TOKEN>
+4. Within the demo, start the servers via `pnpm run dev:ssl`. For the
+   HiGlass demo, see [below](#testing-the-higlass-view-in-claude).
+5. Start ngrok via `ngrok http https://localhost:3001` and remember the _forwarding URL_ (something like https://bla-blub-jones.ngrok-free.dev)
+6. Open the demo, click on the MCP button, and copy the auth token
+7. In your AI app, connect to the following remote MCP URL: <FORWARDING_URL>?token=<AUTH_TOKEN>
 
    - In Claude Desktop, you can add this under: `Settings → Connectors → Add custom connector`
 
 This exposes your local MCP server to the web so AI app can query it as if it
-was a remote MCP server.
+was a remote MCP server. Use ngrok: Claude's servers don't reach Cloudflare
+quick tunnels (`trycloudflare.com`).
+
+### Testing the HiGlass View in Claude
+
+The HiGlass demo can open in the chat as an MCP App. Its bridge serves HTTP on
+port 3011. From `demos/higlass`:
+
+1. Build the view via `pnpm run build:mcp-apps`, or `pnpm run dev:mcp-apps` to
+   rebuild it on changes
+2. Start the bridge via `pnpm run bridge`
+3. In another terminal, start ngrok via `ngrok http 3011`
+4. In Claude, add the _forwarding URL_ as a custom connector. To only open the
+   app in the chat, it needs no `?token=…`
+5. Ask Claude to open HiGlass. Claude gets the view's tools only with your
+   next message, so reply, for example with "go ahead", to let it continue
+
+Claude caches the view, so after rebuilding it, add the connector again under a
+new URL, such as `<FORWARDING_URL>/?v=2`.
 
 ## Recording Demo Videos
 

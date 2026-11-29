@@ -24,25 +24,27 @@ export const AppDefinitionSchema = z.object({
   description: z.string().min(1, 'App description is required'),
   /** React component to render in the app */
   // biome-ignore lint/suspicious/noExplicitAny: Component can have any props type
-  component: z.custom<ComponentType<any>>(
-    (val) => typeof val === 'function',
-    { message: 'Component must be a React component' }
-  ),
+  component: z.custom<ComponentType<any>>((val) => typeof val === 'function', {
+    message: 'Component must be a React component',
+  }),
   /** Input schema for the tool (Zod or JSON Schema) */
-  inputSchema: z.custom<z.ZodObject<z.ZodRawShape> | Record<string, unknown>>(
-    (val) => val === undefined || (val && typeof val === 'object'),
-    { message: 'Must be a Zod schema or JSON Schema object' }
-  ).optional(),
+  inputSchema: z
+    .custom<z.ZodObject<z.ZodRawShape> | Record<string, unknown>>(
+      (val) => val === undefined || (val && typeof val === 'object'),
+      { message: 'Must be a Zod schema or JSON Schema object' },
+    )
+    .optional(),
   /** Props schema for validating handler output */
-  propsSchema: z.custom<z.ZodType | Record<string, unknown>>(
-    (val) => val === undefined || (val && typeof val === 'object'),
-    { message: 'Must be a Zod schema or JSON Schema object' }
-  ).optional(),
+  propsSchema: z
+    .custom<z.ZodType | Record<string, unknown>>(
+      (val) => val === undefined || (val && typeof val === 'object'),
+      { message: 'Must be a Zod schema or JSON Schema object' },
+    )
+    .optional(),
   /** Handler function that returns props for the app */
-  handler: z.custom<AppToolHandler>(
-    (val) => typeof val === 'function',
-    { message: 'Handler must be a function' }
-  ),
+  handler: z.custom<AppToolHandler>((val) => typeof val === 'function', {
+    message: 'Handler must be a function',
+  }),
   /** URL to fetch the app HTML from (defaults to /mcp-web-apps/{kebab-case-name}.html) */
   url: z.string().optional(),
   /** Resource URI for the app (defaults to ui://{name}/app.html) */
@@ -179,6 +181,24 @@ export const MCP_APP_TOOL_NAME = 'open_app';
 
 /** Resource URI of the view that shows the whole web app as an MCP App. */
 export const MCP_APP_RESOURCE_URI = 'ui://mcp-web/page.html';
+
+/** MCP client capability extension of MCP Apps. */
+export const MCP_APP_EXTENSION_ID = 'io.modelcontextprotocol/ui';
+
+/**
+ * Whether an MCP client's `initialize` capabilities declare that it can show
+ * MCP App views. Clients list the view types they show in `mimeTypes`.
+ *
+ * @internal
+ */
+export function clientShowsMCPApps(capabilities: unknown): boolean {
+  const mimeTypes = (
+    capabilities as
+      | { extensions?: Record<string, { mimeTypes?: unknown } | undefined> }
+      | undefined
+  )?.extensions?.[MCP_APP_EXTENSION_ID]?.mimeTypes;
+  return Array.isArray(mimeTypes) && mimeTypes.includes(RESOURCE_MIME_TYPE);
+}
 
 /**
  * Name of the `<meta>` tag that the bridge adds to the view it serves for

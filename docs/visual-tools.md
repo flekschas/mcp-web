@@ -248,9 +248,30 @@ import { config } from './mcp-web.config';
 new MCPWebBridgeNode({ ...config, port: 3001 });
 ```
 
-The bridge then offers an `open_app` tool, even while no browser tab is
-connected. When AI calls it, the host shows the page, and `MCPWeb` in the page
-offers its tools to the host directly. AI uses them like any other tool.
+The bridge then offers an `open_app` tool to MCP clients that can show views,
+even while no browser tab is connected. When AI calls it, the host shows the
+page, and `MCPWeb` in the page offers its tools to the host directly. AI uses
+them like any other tool.
+
+Claude uses a view's tools only from remote connectors, and gets the tools of
+the first view in a conversation only with the user's next message. So
+"Open the app and zoom in" opens the app, and a reply such as "go ahead" does
+the rest.
+
+The MCP server URL doesn't need an auth token for this, since the view's tools
+don't go through the bridge. Add `?token=…` only if AI should also control the
+app in the user's browser. With `disableAppTools` (see below), the view's tools
+do go through the bridge, so AI reaches them only with the view's token.
+
+::: tip Test in Claude Locally
+Expose the bridge with [ngrok](https://ngrok.com/), such as
+`ngrok http 3001`, and add the forwarding URL as a custom connector in Claude.
+The [demos README](https://github.com/flekschas/mcp-web/tree/main/demos#testing-the-higlass-view-in-claude)
+walks through this for the HiGlass demo.
+Claude's servers don't reach Cloudflare quick tunnels (`trycloudflare.com`).
+Claude also caches the view, so after rebuilding it, add the connector again
+under a new URL, such as `<FORWARDING_URL>/?v=2`.
+:::
 
 `defineMCPAppsConfig()` builds the page as a view, at the same path in its
 output directory, such as `public/mcp-web-apps/index.html`. Write `mcpApp`
@@ -299,6 +320,9 @@ The view is a new copy of your app, separate from any browser tab:
   view, `MCPWeb` sends the state of your `addStateTools()` states to the host.
 - **The page must not create its own ext-apps `App`**, since `MCPWeb` already
   connects to the host.
+- **The view's height follows the page's content.** A layout that fills the
+  window, such as `height: 100vh`, stays as short as the view starts out, so
+  give it a height in the view, such as `min-height: 600px`.
 
 `mcp.isMCPApp` tells you from the start whether the page runs as a view, so
 you can leave out what the view doesn't need, such as instructions for

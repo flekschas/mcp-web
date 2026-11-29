@@ -26,7 +26,11 @@ export function App() {
   };
 
   return (
-    <div className="flex flex-col h-screen">
+    // The host sizes a view to its content, so the view needs a height of
+    // its own to grow beyond the host's first frame.
+    <div
+      className={`flex flex-col h-screen ${mcp.isMCPApp ? 'min-h-[600px]' : ''}`}
+    >
       {/* In the chat, the app needs no title, and AI is already connected. */}
       {!mcp.isMCPApp && (
         <header className="flex items-center justify-between px-4 py-2 bg-zinc-950 dark:border-b dark:border-zinc-900 text-zinc-300 text-xs">

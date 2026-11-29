@@ -34,6 +34,10 @@
 `@mcp-web/bridge`:
 
 - feat: with `mcpApp`, the bridge offers an `open_app` tool that opens the web app as an MCP App, also while no browser tab is connected. The Node and Bun adapters read the view from `public/` or the new `publicDir` option, and the Cloudflare adapter from the `ASSETS` binding. Only the copy the bridge serves to the host is marked as a view, so a site that frames the view's public file can't use its tools. Pages can't register a tool named `open_app` or a resource at the view's URI while `mcpApp` is set
+- feat: with `mcpApp`, MCP clients can connect without an auth token. They can open the app in the chat, but can't reach browser tabs, and get no notification stream
+- feat: offer `open_app` and its server instructions only to MCP clients that can show MCP App views: remote clients that list the view type in `initialize`, and stdio hosts that `@mcp-web/client` reports
+- feat: with `mcpApp`, send server instructions that tell AI to use the open app's own tools after `open_app`, since `get_connection_status` only covers browser tabs
+- fix: answer `/.well-known/` addresses with 404 instead of server info, so MCP clients such as Claude don't expect a sign-in. The Cloudflare adapter answers OAuth discovery addresses before the site's assets
 - feat: don't count the time a page waits on the user towards the tool call timeout, but give the user at most 5 minutes in total to answer
 - feat: tell the page when a tool call times out or the AI app cancels it with `notifications/cancelled`, so it can cancel the call's questions. Only the AI app that made a call, with the same query, MCP session and token, can cancel it
 - fix: time out tool calls and sessions when `MCPWebBridge` is created without a scheduler
@@ -58,6 +62,8 @@
 - fix: reject a tool from another page with the same name but a different output schema, not only a different input schema. The order of keys in a schema and its root `$schema` don't count as a difference
 - fix: fail a call whose tool has an object output schema but returns something other than an object, such as `null`. Such a result no longer completes a query
 - fix: the client passes `get_connection_status` on to the bridge, so its answer can mention `open_app`
+- fix: `get_connection_status` has a title and behavior hints, and its description only says what it returns, as the Claude and ChatGPT directories require
+- feat: the client tells the bridge whether its host can show MCP App views, so hosts without views don't get `open_app`
 
 ## v0.2.0
 

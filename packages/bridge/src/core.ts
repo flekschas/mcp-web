@@ -11,6 +11,7 @@
 import {
   type AvailableSession,
   checkResultShape,
+  clientShowsMCPApps,
   type ErroredListPromptsResult,
   type ErroredListResourcesResult,
   type ErroredListToolsResult,
@@ -26,6 +27,7 @@ import {
   MCP_APP_VIEW_META_NAME,
   type MCPWebConfig,
   type MCPWebConfigOutput,
+  type McpRequestMetaParams,
   McpWebConfigSchema,
   MissingAuthenticationErrorCode,
   NoSessionsFoundErrorCode,
@@ -59,7 +61,6 @@ import {
   UnknownMethodErrorCode,
 } from '@mcp-web/types';
 import type {
-  CallToolResult,
   ListPromptsResult,
   ListResourcesResult,
   ListToolsResult,
@@ -263,10 +264,7 @@ interface McpRequest {
     name?: string;
     uri?: string;
     arguments?: Record<string, unknown>;
-    _meta?: {
-      sessionId?: string;
-      queryId?: string;
-    };
+    _meta?: McpRequestMetaParams;
   };
 }
 
@@ -290,6 +288,8 @@ interface McpSession {
   id: string;
   /** Auth token associated with this MCP session */
   authToken?: string;
+  /** Whether the client declared that it can show MCP App views. */
+  showsMCPApps: boolean;
   /** When the session was created */
   createdAt: number;
   /** Last activity timestamp for idle timeout */
@@ -1104,10 +1104,26 @@ export class MCPWebBridge {
 
     // Handle GET requests for SSE stream (Remote MCP server-initiated messages)
     if (req.method === 'GET') {
+      // MCP clients look here for sign-in (OAuth) details. The bridge has no
+      // sign-in, so answering with server info would send them into one.
+      if (pathname.startsWith('/.well-known/')) {
+        debug(`← 404 (${pathname}) [${Date.now() - startTime}ms]`);
+        return jsonResponse(404, { error: 'Not found' });
+      }
+
       const acceptsSSE = req.headers
         .get('accept')
         ?.includes('text/event-stream');
       if (acceptsSSE) {
+        // Token-free sessions get no notifications, since those follow
+        // browser tabs, so they get no stream either.
+        const mcpSession = this.#mcpSessions.get(
+          req.headers.get('mcp-session-id') ?? '',
+        );
+        if (mcpSession && !mcpSession.authToken) {
+          debug(`← 405 (no SSE without a token) [${Date.now() - startTime}ms]`);
+          return jsonResponse(405, { error: 'Method not allowed' });
+        }
         debug(`  Opening SSE stream`);
         return this.#handleSSEStream(req);
       }
@@ -1312,10 +1328,19 @@ export class MCPWebBridge {
         undefined;
       const mcpSessionId = req.headers.get('mcp-session-id');
       const queryId = mcpRequest.params?._meta?.queryId;
+      const hasMCPApp = !!getMCPAppPage(this.#config.mcpApp);
 
       // Handle initialize separately - it creates an MCP session
       if (mcpRequest.method === 'initialize') {
-        if (!authToken) {
+        const showsMCPApps = clientShowsMCPApps(
+          (mcpRequest.params as { capabilities?: unknown } | undefined)
+            ?.capabilities,
+        );
+        // Without a token, AI can't reach browser tabs, but can still open
+        // the app in the chat. Clients that check a server before adding it,
+        // such as Claude, declare no capabilities, so the token can't depend
+        // on them.
+        if (!authToken && !hasMCPApp) {
           if (this.#config.debug) {
             console.log(`[MCP Debug]   Error: Missing authentication token`);
           }
@@ -1325,7 +1350,10 @@ export class MCPWebBridge {
             MissingAuthenticationErrorCode,
           );
         }
-        const { result, sessionId } = await this.#handleInitialize(authToken);
+        const { result, sessionId } = await this.#handleInitialize(
+          authToken,
+          showsMCPApps,
+        );
         if (this.#config.debug) {
           console.log(`[MCP Debug]   Created MCP session: ${sessionId}`);
         }
@@ -1355,13 +1383,22 @@ export class MCPWebBridge {
       }
 
       // For all other requests, validate MCP session if provided
+      const mcpSession = mcpSessionId
+        ? this.#mcpSessions.get(mcpSessionId)
+        : undefined;
       if (mcpSessionId) {
-        const mcpSession = this.#mcpSessions.get(mcpSessionId);
         if (!mcpSession) {
           return jsonResponse(404, { error: 'MCP session not found' });
         }
         mcpSession.lastActivity = Date.now();
       }
+      // The stdio client sends whether its host shows views with each
+      // request. Older ones don't, and get the view.
+      const offersMCPApp =
+        hasMCPApp &&
+        (mcpSession?.showsMCPApps ??
+          mcpRequest.params?._meta?.showsMCPApps ??
+          true);
 
       const sessions = new Map<string, SessionData>();
 
@@ -1396,7 +1433,7 @@ export class MCPWebBridge {
             sessions.set(sessionId, session);
           }
         }
-      } else {
+      } else if (!hasMCPApp) {
         return this.#mcpErrorResponse(
           mcpRequest.id,
           -32600,
@@ -1405,9 +1442,10 @@ export class MCPWebBridge {
       }
 
       // A query can only use the tools of its browser session.
-      const mcpAppResponse = queryId
-        ? undefined
-        : await this.#handleMCPAppRequest(mcpRequest);
+      const mcpAppResponse =
+        queryId || !offersMCPApp
+          ? undefined
+          : await this.#handleMCPAppRequest(mcpRequest);
       if (mcpAppResponse) return mcpAppResponse;
 
       if (sessions.size === 0) {
@@ -1416,7 +1454,11 @@ export class MCPWebBridge {
         // servers that return errors for tools/list (the toggle stays off).
         // By returning at least one tool, we keep the server enabled and give
         // the AI a way to check connection status.
-        return this.#handleNoSessionsFallback(mcpRequest);
+        return this.#handleNoSessionsFallback(
+          mcpRequest,
+          !!authToken,
+          offersMCPApp,
+        );
       }
 
       let result: unknown;
@@ -1481,7 +1523,9 @@ export class MCPWebBridge {
 
       return this.#mcpSuccessResponse(
         mcpRequest.id,
-        queryId ? result : this.#withMCPApp(mcpRequest.method, result),
+        queryId || !offersMCPApp
+          ? result
+          : this.#withMCPApp(mcpRequest.method, result),
       );
     } catch (error) {
       console.error('MCP request error:', error);
@@ -1543,8 +1587,28 @@ export class MCPWebBridge {
    * This applies to both Remote MCP (Streamable HTTP) and STDIO transport
    * (the client has its own equivalent fallback for the STDIO path).
    */
-  #handleNoSessionsFallback(mcpRequest: McpRequest): HttpResponse {
+  #handleNoSessionsFallback(
+    mcpRequest: McpRequest,
+    hasToken: boolean,
+    offersMCPApp: boolean,
+  ): HttpResponse {
+    const { name } = this.#config;
     let result: unknown;
+    // Without a token, opening the app in a browser can't help, because AI
+    // would still not reach it.
+    const noTokenFact = `This connection has no auth token, so it can't reach ${name} in the user's browser.`;
+    const addToken = `the user can add the app's auth token to the server URL as \`?token=…\``;
+    const noToken = offersMCPApp
+      ? `${noTokenFact} Open the app in the chat with \`${MCP_APP_TOOL_NAME}\` instead.`
+      : `${noTokenFact} To reach it, ${addToken}.`;
+    // A copy opened in the chat counts as a browser session only when it
+    // connects to the bridge.
+    const chatCopyNote =
+      offersMCPApp && !this.#config.disableAppTools
+        ? ` Or open the app in the chat with \`${MCP_APP_TOOL_NAME}\`. A copy opened in the chat isn't a browser session, so it doesn't show up here: its tools come from the open app itself.`
+        : offersMCPApp
+          ? ` Or open the app in the chat with \`${MCP_APP_TOOL_NAME}\`.`
+          : '';
 
     switch (mcpRequest.method) {
       case 'tools/list':
@@ -1552,7 +1616,16 @@ export class MCPWebBridge {
           tools: [
             {
               name: 'get_connection_status',
-              description: `Check the connection status of this MCP-Web server. Returns whether any browser sessions are currently connected. If no sessions are connected, you should tell the user to open the web app in their browser, or to switch back to it.${getMCPAppPage(this.#config.mcpApp) ? ` Or open the app in the chat with \`${MCP_APP_TOOL_NAME}\`.` : ''}`,
+              description: hasToken
+                ? `Returns whether ${name} is open in the user's browser and connected to this server.${offersMCPApp && !this.#config.disableAppTools ? ` A copy opened in the chat with \`${MCP_APP_TOOL_NAME}\` doesn't count.` : ''}`
+                : `Returns whether this connection can reach ${name} in the user's browser. ${noTokenFact}`,
+              annotations: {
+                title: 'Get connection status',
+                readOnlyHint: true,
+                destructiveHint: false,
+                idempotentHint: true,
+                openWorldHint: false,
+              },
               inputSchema: {
                 type: 'object',
                 properties: {},
@@ -1571,7 +1644,11 @@ export class MCPWebBridge {
             content: [
               {
                 type: 'text',
-                text: `No browser sessions are currently connected to this MCP-Web server. Ask the user to open the web app in their browser, or to switch back to it if it is already open, since pages can disconnect after a while without use. Once connected, tools from the web app will become available automatically.${getMCPAppPage(this.#config.mcpApp) ? ` Or open the app in the chat with \`${MCP_APP_TOOL_NAME}\`.` : ''}`,
+                text: hasToken
+                  ? `No browser sessions are currently connected to this MCP-Web server. Ask the user to open the web app in their browser, or to switch back to it if it is already open, since pages can disconnect after a while without use. Once connected, tools from the web app will become available automatically.${chatCopyNote}`
+                  : offersMCPApp
+                    ? `${noToken} To also control the app in their browser, ${addToken}.`
+                    : noToken,
               },
             ],
           };
@@ -1580,7 +1657,9 @@ export class MCPWebBridge {
             content: [
               {
                 type: 'text',
-                text: 'No browser sessions connected. Ask the user to open the web app in a browser, or to switch back to it if it is already open.',
+                text: hasToken
+                  ? 'No browser sessions connected. Ask the user to open the web app in a browser, or to switch back to it if it is already open.'
+                  : noToken,
               },
             ],
             isError: true,
@@ -1595,8 +1674,9 @@ export class MCPWebBridge {
             {
               uri: 'status://connection',
               name: 'Connection Status',
-              description:
-                'No browser sessions connected. Open the web app in a browser to enable tools.',
+              description: hasToken
+                ? 'No browser sessions connected. Open the web app in a browser to enable tools.'
+                : noTokenFact,
               mimeType: 'text/plain',
             },
           ],
@@ -1612,7 +1692,9 @@ export class MCPWebBridge {
               {
                 uri: 'status://connection',
                 mimeType: 'text/plain',
-                text: 'No browser sessions are currently connected. Please open the web app in a browser to enable tools and resources.',
+                text: hasToken
+                  ? 'No browser sessions are currently connected. Please open the web app in a browser to enable tools and resources.'
+                  : noToken,
               },
             ],
           };
@@ -1641,7 +1723,7 @@ export class MCPWebBridge {
 
     return this.#mcpSuccessResponse(
       mcpRequest.id,
-      this.#withMCPApp(mcpRequest.method, result),
+      offersMCPApp ? this.#withMCPApp(mcpRequest.method, result) : result,
     );
   }
 
@@ -1660,7 +1742,14 @@ export class MCPWebBridge {
       mcpRequest.params?.name === MCP_APP_TOOL_NAME
     ) {
       return this.#mcpSuccessResponse(mcpRequest.id, {
-        content: [{ type: 'text', text: `Opened ${this.#config.name}.` }],
+        content: [
+          {
+            type: 'text',
+            text: this.#config.disableAppTools
+              ? `Opened ${this.#config.name} in the chat. Once it has loaded and connected, its tools come through this server.`
+              : `Opened ${this.#config.name} in the chat. If it offers you its own tools, they come from the open app, not from this server, and may arrive only with the user's next message. If they aren't among your tools yet, don't wait for them: tell the user the app is open, and that they can reply, such as with "go ahead", for you to continue.`,
+          },
+        ],
       });
     }
 
@@ -1694,6 +1783,19 @@ export class MCPWebBridge {
     return undefined;
   }
 
+  /** Server instructions that MCP clients pass to the AI. */
+  #getInstructions(offersMCPApp: boolean): string | undefined {
+    if (
+      !offersMCPApp ||
+      this.#config.disableAppTools ||
+      !getMCPAppPage(this.#config.mcpApp)
+    ) {
+      return undefined;
+    }
+    const { name } = this.#config;
+    return `After you open ${name} in the chat with \`${MCP_APP_TOOL_NAME}\`, the open app offers its own tools to you directly. Use those tools for requests about ${name}: they control the copy in the chat. \`get_connection_status\` only covers ${name} in the user's browser, not the copy in the chat.`;
+  }
+
   /** Adds the `open_app` tool and its view to tool and resource lists. */
   #withMCPApp(method: string, result: unknown): unknown {
     if (!getMCPAppPage(this.#config.mcpApp)) return result;
@@ -1704,8 +1806,14 @@ export class MCPWebBridge {
     if (method === 'tools/list' && Array.isArray(tools)) {
       const openApp: Tool = {
         name: MCP_APP_TOOL_NAME,
-        description: `Opens a new copy of ${name} in the chat, where the user can see and use it. The copy starts fresh, has its own tools, and doesn't share its state with ${name} in the user's browser. ${description}`,
+        description: `Use this when the user wants to see or work with ${name} in the chat. Opens a new copy of ${name} that starts fresh, doesn't share its state with ${name} in the user's browser, and ${this.#config.disableAppTools ? `connects to this server like ${name} in the user's browser` : 'offers its own tools'}. ${description}`,
         inputSchema: { type: 'object', properties: {}, required: [] },
+        annotations: {
+          title: `Open ${name}`,
+          readOnlyHint: true,
+          destructiveHint: false,
+          openWorldHint: false,
+        },
         _meta: { ui: { resourceUri: MCP_APP_RESOURCE_URI } },
       };
       return { ...result, tools: [...tools, openApp] };
@@ -1785,24 +1893,28 @@ export class MCPWebBridge {
    * Returns the initialize result along with a session ID for the Mcp-Session-Id header.
    */
   async #handleInitialize(
-    authToken: string,
+    authToken: string | undefined,
+    showsMCPApps: boolean,
   ): Promise<{ result: unknown; sessionId: string }> {
     // Create a new MCP session
     const sessionId = crypto.randomUUID();
     const mcpSession: McpSession = {
       id: sessionId,
       authToken,
+      showsMCPApps,
       createdAt: Date.now(),
       lastActivity: Date.now(),
     };
     this.#mcpSessions.set(sessionId, mcpSession);
 
     const icon = await this.#getIcon();
+    const instructions = this.#getInstructions(showsMCPApps);
     const result = {
       protocolVersion: '2024-11-05',
       capabilities: {
-        tools: { listChanged: true },
-        resources: { listChanged: true },
+        // List changes follow browser tabs, which need the token.
+        tools: { listChanged: !!authToken },
+        resources: { listChanged: !!authToken },
         prompts: {},
       },
       serverInfo: {
@@ -1811,6 +1923,7 @@ export class MCPWebBridge {
         version: VERSION,
         ...(icon && { icon, icons: [{ src: icon }] }),
       },
+      ...(instructions && { instructions }),
     };
 
     return { result, sessionId };

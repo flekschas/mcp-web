@@ -698,8 +698,10 @@ async function resolveRoom(
     request.headers.get('authorization')?.replace('Bearer ', '') ??
     url.searchParams.get('token');
 
-  // Requests without a token — CORS preflights, plain server-info GETs — need
-  // no session state, so any object can answer them.
+  // Requests without a token share one object: CORS preflights, plain
+  // server-info GETs, and, with `mcpApp`, the MCP sessions of clients that
+  // only open the app in the chat. A session's id carries its room, so its
+  // later requests find it there.
   if (!token) return ANONYMOUS_ROOM;
 
   // Workers always expose Web Crypto, so this resolves.
@@ -740,6 +742,12 @@ export function createCloudflareBridge<Env = CloudflareBridgeEnv>(
           status: 'ok',
           timestamp: new Date().toISOString(),
         });
+      }
+
+      // MCP clients look here for sign-in (OAuth) details. The bridge has no
+      // sign-in, and a site's fallback page would answer with 200.
+      if (OAUTH_DISCOVERY_PATH.test(url.pathname)) {
+        return Response.json({ error: 'Not found' }, { status: 404 });
       }
 
       if (!isBridgeRequest(request, url)) {
@@ -837,6 +845,10 @@ export function createCloudflareBridge<Env = CloudflareBridgeEnv>(
  * `GET` is only claimed on the root path, where the bridge serves server info;
  * elsewhere it is an application's own JSON asset.
  */
+/** Addresses where MCP clients look for OAuth sign-in details. */
+const OAUTH_DISCOVERY_PATH =
+  /^\/\.well-known\/(oauth-protected-resource|oauth-authorization-server|openid-configuration)(\/|$)/;
+
 function isBridgeRequest(request: Request, url: URL): boolean {
   if (request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
     return true;

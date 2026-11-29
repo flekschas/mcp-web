@@ -357,7 +357,8 @@ onDestroy(() => releaseGameName());
 ## Open the Whole App in the Chat (MCP Apps)
 
 Set `mcpApp` in the config the app and bridge share, and pass it to the
-bridge. The bridge then offers an `open_app` tool, even without a browser tab.
+bridge. The bridge then offers an `open_app` tool, even without a browser tab
+and without an auth token in the MCP server URL.
 In the opened view, `MCPWeb` offers its tools to the host as app tools.
 
 ```typescript

@@ -901,9 +901,7 @@ export class MCPWeb {
       case 'tool-call-cancelled':
         this.#runningCalls
           .get(message.requestId)
-          ?.abort(
-            new Error(`The tool call was cancelled: ${message.reason}`),
-          );
+          ?.abort(new Error(`The tool call was cancelled: ${message.reason}`));
         break;
 
       case 'tool-registration-error':

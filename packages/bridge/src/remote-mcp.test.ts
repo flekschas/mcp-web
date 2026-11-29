@@ -12,9 +12,16 @@ function createMockClient(port: number, sessionId: string): Promise<WebSocket> {
 }
 
 // Helper to wait for a specific message type
-function waitForMessage<T>(ws: WebSocket, type: string, timeout = 5000): Promise<T> {
+function waitForMessage<T>(
+  ws: WebSocket,
+  type: string,
+  timeout = 5000,
+): Promise<T> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`Timeout waiting for ${type}`)), timeout);
+    const timer = setTimeout(
+      () => reject(new Error(`Timeout waiting for ${type}`)),
+      timeout,
+    );
 
     const handler = (data: Buffer) => {
       try {
@@ -34,7 +41,10 @@ function waitForMessage<T>(ws: WebSocket, type: string, timeout = 5000): Promise
 }
 
 // Helper to authenticate a client
-async function authenticateClient(ws: WebSocket, authToken: string): Promise<void> {
+async function authenticateClient(
+  ws: WebSocket,
+  authToken: string,
+): Promise<void> {
   ws.send(
     JSON.stringify({
       type: 'authenticate',
@@ -43,7 +53,7 @@ async function authenticateClient(ws: WebSocket, authToken: string): Promise<voi
       pageTitle: 'Test Page',
       userAgent: 'Test Agent',
       timestamp: Date.now(),
-    })
+    }),
   );
 
   await waitForMessage(ws, 'authenticated');
@@ -65,7 +75,7 @@ function registerTool(ws: WebSocket, name: string, description: string): void {
           required: ['input'],
         },
       },
-    })
+    }),
   );
 }
 
@@ -75,7 +85,7 @@ async function mcpRequest(
   method: string,
   params?: Record<string, unknown>,
   headers?: Record<string, string>,
-  queryParams?: Record<string, string>
+  queryParams?: Record<string, string>,
 ): Promise<{ status: number; body: unknown; headers: Headers }> {
   const url = new URL(`http://localhost:${port}`);
   if (queryParams) {
@@ -123,7 +133,7 @@ describe('Remote MCP - Initialize', () => {
       port,
       'initialize',
       { protocolVersion: '2024-11-05' },
-      { Authorization: 'Bearer test-token' }
+      { Authorization: 'Bearer test-token' },
     );
 
     expect(status).toBe(200);
@@ -185,7 +195,7 @@ describe('Remote MCP - Initialize', () => {
       'initialize',
       { protocolVersion: '2024-11-05' },
       undefined, // no Authorization header
-      { token: 'query-param-token' }
+      { token: 'query-param-token' },
     );
 
     expect(status).toBe(200);
@@ -222,14 +232,14 @@ describe('Remote MCP - Initialize', () => {
       port,
       'initialize',
       { protocolVersion: '2024-11-05' },
-      { Authorization: 'Bearer test-token' }
+      { Authorization: 'Bearer test-token' },
     );
 
     const session2 = await mcpRequest(
       port,
       'initialize',
       { protocolVersion: '2024-11-05' },
-      { Authorization: 'Bearer test-token' }
+      { Authorization: 'Bearer test-token' },
     );
 
     const sessionId1 = session1.headers.get('mcp-session-id');
@@ -263,7 +273,7 @@ describe('Remote MCP - Session Management', () => {
       port,
       'initialize',
       { protocolVersion: '2024-11-05' },
-      { Authorization: 'Bearer test-token' }
+      { Authorization: 'Bearer test-token' },
     );
     const sessionId = initResponse.headers.get('mcp-session-id')!;
 
@@ -275,7 +285,7 @@ describe('Remote MCP - Session Management', () => {
       {
         Authorization: 'Bearer test-token',
         'Mcp-Session-Id': sessionId,
-      }
+      },
     );
 
     expect(initializedResponse.status).toBe(202);
@@ -293,7 +303,7 @@ describe('Remote MCP - Session Management', () => {
       port,
       'initialize',
       { protocolVersion: '2024-11-05' },
-      { Authorization: 'Bearer test-token' }
+      { Authorization: 'Bearer test-token' },
     );
     const sessionId = initResponse.headers.get('mcp-session-id')!;
 
@@ -364,7 +374,7 @@ describe('Remote MCP - SSE Stream', () => {
       port,
       'initialize',
       { protocolVersion: '2024-11-05' },
-      { Authorization: 'Bearer test-token' }
+      { Authorization: 'Bearer test-token' },
     );
     const sessionId = initResponse.headers.get('mcp-session-id')!;
 
@@ -468,7 +478,7 @@ describe('Remote MCP - Tools List Changed Notification', () => {
       port,
       'initialize',
       { protocolVersion: '2024-11-05' },
-      { Authorization: `Bearer ${authToken}` }
+      { Authorization: `Bearer ${authToken}` },
     );
     const mcpSessionId = initResponse.headers.get('mcp-session-id')!;
 
@@ -541,7 +551,7 @@ describe('Remote MCP - Tools List Changed Notification', () => {
       port,
       'initialize',
       { protocolVersion: '2024-11-05' },
-      { Authorization: `Bearer ${authToken1}` }
+      { Authorization: `Bearer ${authToken1}` },
     );
     const mcpSessionId = initResponse.headers.get('mcp-session-id')!;
 
@@ -615,7 +625,7 @@ describe('Remote MCP - Tools List Changed Notification', () => {
       port,
       'initialize',
       { protocolVersion: '2024-11-05' },
-      { Authorization: `Bearer ${authToken}` }
+      { Authorization: `Bearer ${authToken}` },
     );
     const mcpSessionId = initResponse.headers.get('mcp-session-id')!;
 
@@ -685,7 +695,7 @@ describe('Remote MCP - Capabilities', () => {
       port,
       'initialize',
       { protocolVersion: '2024-11-05' },
-      { Authorization: 'Bearer test-token' }
+      { Authorization: 'Bearer test-token' },
     );
 
     expect(body).toMatchObject({
@@ -727,6 +737,27 @@ describe('Remote MCP - Server Info', () => {
     expect(body.icon).toBeUndefined();
   });
 
+  test('GET on OAuth discovery paths returns 404', async () => {
+    bridge = new MCPWebBridgeNode({
+      name: 'Test Bridge',
+      description: 'Test',
+      port,
+    });
+
+    for (const path of [
+      '/.well-known/oauth-protected-resource',
+      '/.well-known/oauth-authorization-server',
+    ]) {
+      const response = await fetch(`http://localhost:${port}${path}`);
+      expect(response.status).toBe(404);
+      // Also when the client accepts an event stream.
+      const sseResponse = await fetch(`http://localhost:${port}${path}`, {
+        headers: { accept: 'application/json, text/event-stream' },
+      });
+      expect(sseResponse.status).toBe(404);
+    }
+  });
+
   test('GET / includes icon when configured as data URI', async () => {
     const testIcon = 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=';
     bridge = new MCPWebBridgeNode({
@@ -756,7 +787,7 @@ describe('Remote MCP - Server Info', () => {
       port,
       'initialize',
       { protocolVersion: '2024-11-05' },
-      { Authorization: 'Bearer test-token' }
+      { Authorization: 'Bearer test-token' },
     );
 
     expect(body).toMatchObject({
