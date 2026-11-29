@@ -2,6 +2,7 @@
   "name": "@mcp-web/tools",
   "version": "0.2.0",
   "description": "MCP Web tools collection",
+  "license": "Apache-2.0",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

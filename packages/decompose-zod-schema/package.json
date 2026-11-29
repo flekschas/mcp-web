@@ -42,7 +42,7 @@
     "partial-updates"
   ],
   "author": "MCP Frontend Integration System",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/flekschas/mcp-web",

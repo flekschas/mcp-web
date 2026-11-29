@@ -65,6 +65,10 @@
 - fix: `get_connection_status` has a title and behavior hints, and its description only says what it returns, as the Claude and ChatGPT directories require
 - feat: the client tells the bridge whether its host can show MCP App views, so hosts without views don't get `open_app`
 
+All packages:
+
+- fix: every package is licensed under Apache-2.0, like the repository. `@mcp-web/types` and `@mcp-web/decompose-zod-schema` said MIT, and the other packages named no license
+
 ## v0.2.0
 
 `@mcp-web/tools`:

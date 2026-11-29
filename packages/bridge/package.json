@@ -30,5 +30,6 @@
     "type": "git",
     "url": "https://github.com/flekschas/mcp-web",
     "directory": "packages/bridge"
-  }
+  },
+  "license": "Apache-2.0"
 }
