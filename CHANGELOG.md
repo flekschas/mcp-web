@@ -13,13 +13,31 @@
 - feat: register tools with [WebMCP](https://webmachinelearning.github.io/webmcp/) (`document.modelContext`) when the browser supports it, so browser agents can call them without the bridge. This is on by default, so any agent in the browser can call your tools without the bridge's auth token. Set `disableWebMCP: true` to keep tools bridge-only. `onlyWebMCP` never connects to the bridge. App tools and tools whose `_meta.ui.visibility` leaves out `'model'` are not registered
 - feat: `annotations` on tools for MCP's tool hints, such as `readOnlyHint`. Getters from `addStateTools()` are marked read-only, and generated `delete_*` tools destructive
 - fix: `persistAuthToken: false` no longer reads `localStorage`, and blocked storage no longer makes the constructor throw
+- feat: `mcpApp` option to let AI open the whole web app as an MCP App, for example in a Claude chat. `true` opens `index.html`, and `{ page: 'admin.html' }` opens another page. The view is a new copy of the app that starts from its initial state, and `{ page, csp }` lists the domains it may reach. In the view, `MCPWeb` offers its tools to the host as app tools instead of connecting to the bridge, and sends the state of `addStateTools()` states to the host for the model after tool calls and user input. `isMCPApp` tells from the start whether the page runs as a view, so it can leave out what a view doesn't need, `version` sets the app version shown to the host, and `disableAppTools: true` uses the bridge in the view too, while the view still does the handshake with the host
 
 `@mcp-web/react`:
 
 - feat: `useElicitation()` to answer the questions tools ask in your own React UI
 
+`@mcp-web/app`:
+
+- feat: `defineMCPAppsConfig()` builds each page opened through `mcpApp` as a single-file view, at the same path in its output directory, such as `public/mcp-web-apps/index.html`
+- fix: build each view on its own, so views that share code no longer load JavaScript files that the build didn't keep
+- fix: the default URL of an app's view matches the file the plugin builds, such as `/mcp-web-apps/show-stats.html` for `show_stats`
+- feat: views tell the host the app's name and version, instead of `mcp-web-app` and `0.1.0`. The version comes from `version` in `createApp()` or from the closest `package.json`, and `renderMCPApp()` takes `name` and `version` options
+- fix: build every view in the mode and output directory of the build (`--mode`, `--outDir`), and in watch mode rebuild a view when a module only it uses changes
+- fix: stop the build with an error when two views would be written to the same file, or when there are no views to build
+- feat: warn when a built view loads local files by URL, since hosts get only the HTML of a view
+- fix: leave the page's icon links out of views, so the build no longer writes an icon file that a view can't load
+- fix: `createApp` components imported as a default export or under another name now render. A `version` that isn't one string literal falls back to `package.json`
+
 `@mcp-web/bridge`:
 
+- feat: with `mcpApp`, the bridge offers an `open_app` tool that opens the web app as an MCP App, also while no browser tab is connected. The Node and Bun adapters read the view from `public/` or the new `publicDir` option, and the Cloudflare adapter from the `ASSETS` binding. Only the copy the bridge serves to the host is marked as a view, so a site that frames the view's public file can't use its tools. Pages can't register a tool named `open_app` or a resource at the view's URI while `mcpApp` is set
+- feat: with `mcpApp`, MCP clients can connect without an auth token. They can open the app in the chat, but can't reach browser tabs, and get no notification stream
+- feat: offer `open_app` and its server instructions only to MCP clients that can show MCP App views: remote clients that list the view type in `initialize`, and stdio hosts that `@mcp-web/client` reports
+- feat: with `mcpApp`, send server instructions that tell AI to use the open app's own tools after `open_app`, since `get_connection_status` only covers browser tabs
+- fix: answer `/.well-known/` addresses with 404 instead of server info, so MCP clients such as Claude don't expect a sign-in. The Cloudflare adapter answers OAuth discovery addresses before the site's assets
 - feat: don't count the time a page waits on the user towards the tool call timeout, but give the user at most 5 minutes in total to answer
 - feat: tell the page when a tool call times out or the AI app cancels it with `notifications/cancelled`, so it can cancel the call's questions. Only the AI app that made a call, with the same query, MCP session and token, can cancel it
 - fix: time out tool calls and sessions when `MCPWebBridge` is created without a scheduler
@@ -43,6 +61,9 @@
 - feat: list a tool's output schema and return its result as `structuredContent` when the schema is an object, as MCP requires. The JSON text content stays for clients that don't read structured content
 - fix: reject a tool from another page with the same name but a different output schema, not only a different input schema. The order of keys in a schema and its root `$schema` don't count as a difference
 - fix: fail a call whose tool has an object output schema but returns something other than an object, such as `null`. Such a result no longer completes a query
+- fix: the client passes `get_connection_status` on to the bridge, so its answer can mention `open_app`
+- fix: `get_connection_status` has a title and behavior hints, and its description only says what it returns, as the Claude and ChatGPT directories require
+- feat: the client tells the bridge whether its host can show MCP App views, so hosts without views don't get `open_app`
 
 ## v0.2.0
 

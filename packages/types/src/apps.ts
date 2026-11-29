@@ -24,25 +24,27 @@ export const AppDefinitionSchema = z.object({
   description: z.string().min(1, 'App description is required'),
   /** React component to render in the app */
   // biome-ignore lint/suspicious/noExplicitAny: Component can have any props type
-  component: z.custom<ComponentType<any>>(
-    (val) => typeof val === 'function',
-    { message: 'Component must be a React component' }
-  ),
+  component: z.custom<ComponentType<any>>((val) => typeof val === 'function', {
+    message: 'Component must be a React component',
+  }),
   /** Input schema for the tool (Zod or JSON Schema) */
-  inputSchema: z.custom<z.ZodObject<z.ZodRawShape> | Record<string, unknown>>(
-    (val) => val === undefined || (val && typeof val === 'object'),
-    { message: 'Must be a Zod schema or JSON Schema object' }
-  ).optional(),
+  inputSchema: z
+    .custom<z.ZodObject<z.ZodRawShape> | Record<string, unknown>>(
+      (val) => val === undefined || (val && typeof val === 'object'),
+      { message: 'Must be a Zod schema or JSON Schema object' },
+    )
+    .optional(),
   /** Props schema for validating handler output */
-  propsSchema: z.custom<z.ZodType | Record<string, unknown>>(
-    (val) => val === undefined || (val && typeof val === 'object'),
-    { message: 'Must be a Zod schema or JSON Schema object' }
-  ).optional(),
+  propsSchema: z
+    .custom<z.ZodType | Record<string, unknown>>(
+      (val) => val === undefined || (val && typeof val === 'object'),
+      { message: 'Must be a Zod schema or JSON Schema object' },
+    )
+    .optional(),
   /** Handler function that returns props for the app */
-  handler: z.custom<AppToolHandler>(
-    (val) => typeof val === 'function',
-    { message: 'Handler must be a function' }
-  ),
+  handler: z.custom<AppToolHandler>((val) => typeof val === 'function', {
+    message: 'Handler must be a function',
+  }),
   /** URL to fetch the app HTML from (defaults to /mcp-web-apps/{kebab-case-name}.html) */
   url: z.string().optional(),
   /** Resource URI for the app (defaults to ui://{name}/app.html) */
@@ -127,7 +129,19 @@ export interface ProcessedAppDefinition extends AppDefinition {
  * Get default URL for an app.
  */
 export function getDefaultAppUrl(name: string): string {
-  return `/mcp-web-apps/${name}.html`;
+  return `/mcp-web-apps/${getAppFileName(name)}`;
+}
+
+/**
+ * Name of the HTML file the Vite plugin builds for an app:
+ * `'show_stats'` → `'show-stats.html'`.
+ */
+export function getAppFileName(name: string): string {
+  const kebabName = name
+    .replace(/([a-z])([A-Z])/g, '$1-$2')
+    .replace(/_/g, '-')
+    .toLowerCase();
+  return `${kebabName}.html`;
 }
 
 /**
@@ -160,4 +174,56 @@ export function isCreatedApp(value: unknown): value is CreatedApp {
     '__brand' in value &&
     (value as CreatedApp).__brand === 'CreatedApp'
   );
+}
+
+/** Name of the bridge tool that opens the whole web app as an MCP App. */
+export const MCP_APP_TOOL_NAME = 'open_app';
+
+/** Resource URI of the view that shows the whole web app as an MCP App. */
+export const MCP_APP_RESOURCE_URI = 'ui://mcp-web/page.html';
+
+/** MCP client capability extension of MCP Apps. */
+export const MCP_APP_EXTENSION_ID = 'io.modelcontextprotocol/ui';
+
+/**
+ * Whether an MCP client's `initialize` capabilities declare that it can show
+ * MCP App views. Clients list the view types they show in `mimeTypes`.
+ *
+ * @internal
+ */
+export function clientShowsMCPApps(capabilities: unknown): boolean {
+  const mimeTypes = (
+    capabilities as
+      | { extensions?: Record<string, { mimeTypes?: unknown } | undefined> }
+      | undefined
+  )?.extensions?.[MCP_APP_EXTENSION_ID]?.mimeTypes;
+  return Array.isArray(mimeTypes) && mimeTypes.includes(RESOURCE_MIME_TYPE);
+}
+
+/**
+ * Name of the `<meta>` tag that the bridge adds to the view it serves for
+ * `mcpApp`. Only a page with it offers its tools to the host around it. The
+ * view file itself has no mark, so a site that frames its public URL can't
+ * use the tools.
+ */
+export const MCP_APP_VIEW_META_NAME = 'mcp-web-view';
+
+/**
+ * The page that `mcpApp` opens as an MCP App, such as `'index.html'`, or
+ * `undefined` when `mcpApp` is off.
+ */
+export function getMCPAppPage(
+  mcpApp: boolean | { page: string } | undefined,
+): string | undefined {
+  if (!mcpApp) return undefined;
+  if (mcpApp === true) return 'index.html';
+  return mcpApp.page.replace(/^(\.\/|\/)+/, '');
+}
+
+/**
+ * Path of a page's view, relative to the directory that serves the web app's
+ * static files: `'admin.html'` → `'mcp-web-apps/admin.html'`.
+ */
+export function getMCPAppViewPath(page: string): string {
+  return `mcp-web-apps/${page}`;
 }
