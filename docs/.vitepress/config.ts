@@ -85,6 +85,7 @@ export default defineConfig({
         },
         {
           text: 'Examples',
+          link: '/demos/',
           items: [
             { text: 'Todo', link: '/demos/todo' },
             { text: 'Checkers', link: '/demos/checkers' },
