@@ -1,4 +1,4 @@
-## Next
+## v0.3.0
 
 `@mcp-web/core`:
 
