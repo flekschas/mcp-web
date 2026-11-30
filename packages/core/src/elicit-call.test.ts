@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import type { Elicit } from '@mcp-web/types';
+import { z } from 'zod';
 import { MCPWeb } from './web.js';
 
 type Message = { type: string; [key: string]: unknown };
@@ -194,5 +195,73 @@ test('a handler cannot ask once its call has finished', async () => {
   await expect(handlerElicit()?.('Still there?')).rejects.toThrow(
     'The tool call has already finished',
   );
+  mcp.disconnect();
+});
+
+test('a basic setter reports the answers to the AI', async () => {
+  const mcp = new MCPWeb({
+    name: 'test',
+    description: 'Test app',
+    autoConnect: false,
+    persistAuthToken: false,
+  });
+  let count = 1;
+  mcp.addStateTools({
+    name: 'count',
+    description: 'A count',
+    get: () => count,
+    set: (value) => {
+      count = value;
+    },
+    schema: z.number(),
+    onBeforeChange: async (_change, { elicit }) => {
+      if (!(await elicit('Change the count?'))) {
+        throw new Error('The user chose not to change it.');
+      }
+    },
+  });
+  const answers: ('accept' | 'decline')[] = ['decline', 'accept'];
+  mcp.onElicit(async () => {
+    const action = answers.shift();
+    return action === 'accept'
+      ? { action, content: {} }
+      : { action: 'decline' };
+  });
+
+  const connected = mcp.connect();
+  await waitFor(() => FakeWebSocket.latest?.readyState === FakeWebSocket.OPEN);
+  const ws = FakeWebSocket.latest as FakeWebSocket;
+  ws.receive({ type: 'authenticated' });
+  await connected;
+
+  const setCount = async (requestId: string) => {
+    ws.receive({
+      type: 'tool-call',
+      requestId,
+      toolName: 'set_count',
+      toolInput: { value: 2 },
+    });
+    await waitFor(() =>
+      ws.sent.some(
+        (m) => m.type === 'tool-response' && m.requestId === requestId,
+      ),
+    );
+    return ws.sent.find(
+      (m) => m.type === 'tool-response' && m.requestId === requestId,
+    )?.result;
+  };
+
+  expect(await setCount('call-1')).toEqual({
+    success: false,
+    reason: 'The user chose not to change it.',
+    userAnswers: [{ question: 'Change the count?', answer: 'no' }],
+  });
+  expect(count).toBe(1);
+
+  expect(await setCount('call-2')).toEqual({
+    success: true,
+    userAnswers: [{ question: 'Change the count?', answer: 'yes' }],
+  });
+  expect(count).toBe(2);
   mcp.disconnect();
 });

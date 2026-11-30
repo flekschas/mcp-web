@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { Elicit, ToolHandlerContext } from '@mcp-web/types';
+import type { CodeMode, Elicit, ToolHandlerContext } from '@mcp-web/types';
 import { z } from 'zod';
 import type { StateChange } from './before-change.js';
 import { createStateTools } from './create-state-tools.js';
@@ -13,12 +13,12 @@ const initialProjects = (): Projects => ({
 });
 
 /** A context whose user answers every question with `answer`. */
-const answering = (answer: boolean, signal = new AbortController().signal) => {
+const answering = (answer: unknown, signal = new AbortController().signal) => {
   const questions: string[] = [];
   const elicit = (async (message: string) => {
     questions.push(message);
     return answer;
-  }) as Elicit;
+  }) as unknown as Elicit;
   return { context: { elicit, signal }, questions };
 };
 
@@ -74,14 +74,145 @@ describe('onBeforeChange', () => {
     });
 
     const no = answering(false);
-    await expect(call('delete_projects', { all: true }, no)).rejects.toThrow(
-      'The user chose not to delete.',
-    );
+    expect(await call('delete_projects', { all: true }, no)).toEqual({
+      success: false,
+      reason: 'The user chose not to delete.',
+      userAnswers: [{ question: 'Delete a, b?', answer: 'no' }],
+    });
     expect(no.questions).toEqual(['Delete a, b?']);
     expect(state.projects).toEqual(initialProjects());
 
-    await call('delete_projects', { all: true }, answering(true));
+    expect(
+      await call('delete_projects', { all: true }, answering(true)),
+    ).toEqual({
+      success: true,
+      userAnswers: [{ question: 'Delete a, b?', answer: 'yes' }],
+    });
     expect(state.projects).toEqual({});
+  });
+
+  test('tells the AI which choice the user made, or that there was none', async () => {
+    const { call } = projectTools(async (_change, { elicit }) => {
+      const choice = await elicit('Delete Work?', ['Delete', 'Keep']);
+      if (!choice) throw new Error('The user chose not to delete.');
+    });
+    expect(
+      await call('delete_projects', { key: 'a' }, answering('Keep')),
+    ).toEqual({
+      success: true,
+      userAnswers: [{ question: 'Delete Work?', answer: 'Keep' }],
+    });
+    expect(
+      await call('delete_projects', { key: 'b' }, answering(undefined)),
+    ).toEqual({
+      success: false,
+      reason: 'The user chose not to delete.',
+      userAnswers: [{ question: 'Delete Work?', answer: 'no answer' }],
+    });
+  });
+
+  test('leaves form answers out of the result', async () => {
+    const { call } = projectTools(async (_change, { elicit }) => {
+      await elicit('Who approves?', z.object({ email: z.string() }));
+    });
+    expect(
+      await call(
+        'delete_projects',
+        { key: 'a' },
+        answering({ email: 'reviewer@example.com' }),
+      ),
+    ).toEqual({ success: true });
+  });
+
+  test('fails the tool when it throws before asking the user', async () => {
+    const { call } = projectTools(() => {
+      throw new Error('Projects with todos cannot be deleted.');
+    });
+    await expect(call('delete_projects', { key: 'a' })).rejects.toThrow(
+      'Projects with todos cannot be deleted.',
+    );
+  });
+
+  test('fails the tool when it throws after the user said yes', async () => {
+    const { state, call } = projectTools(async (_change, { elicit }) => {
+      await elicit('Delete Work?');
+      throw new Error('Could not reach the server.');
+    });
+    await expect(call('delete_projects', { key: 'a' })).rejects.toThrow(
+      'Could not reach the server.',
+    );
+    expect(state.projects).toEqual(initialProjects());
+  });
+
+  test('fails the tool when a later question fails after the user said no', async () => {
+    const { call } = projectTools(async (_change, { elicit }) => {
+      if (!(await elicit('Delete Work?'))) {
+        await elicit('Archive it instead?');
+      }
+    });
+    let asked = 0;
+    const elicit = (async () => {
+      asked += 1;
+      if (asked === 1) return false;
+      throw new Error('The dialog failed to open.');
+    }) as Elicit;
+    await expect(
+      call(
+        'delete_projects',
+        { key: 'a' },
+        {
+          context: { elicit, signal: new AbortController().signal },
+          questions: [],
+        },
+      ),
+    ).rejects.toThrow('The dialog failed to open.');
+  });
+
+  test('fails the tool when the call is cancelled after the user said no', async () => {
+    const controller = new AbortController();
+    const { call } = projectTools(async (_change, { elicit }) => {
+      const ok = await elicit('Delete Work?');
+      controller.abort(new Error('The tool call was cancelled.'));
+      if (!ok) throw new Error('The user chose not to delete.');
+    });
+    await expect(
+      call(
+        'delete_projects',
+        { key: 'a' },
+        answering(false, controller.signal),
+      ),
+    ).rejects.toThrow('The user chose not to delete.');
+  });
+
+  test('fails the tool when the state changes after the user said no', async () => {
+    let answerSecond = () => {};
+    const { state, call } = projectTools(async (_change, { elicit }) => {
+      if (!(await elicit('Delete Work?'))) {
+        await elicit('Archive it instead?');
+      }
+    });
+    let asked = 0;
+    const elicit = (() => {
+      asked += 1;
+      if (asked === 1) return Promise.resolve(false);
+      return new Promise<boolean>((resolve) => {
+        answerSecond = () => resolve(false);
+      });
+    }) as Elicit;
+    const deleting = call(
+      'delete_projects',
+      { key: 'a' },
+      {
+        context: { elicit, signal: new AbortController().signal },
+        questions: [],
+      },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    state.projects = { ...state.projects, c: { title: 'New' } };
+    answerSecond();
+    await expect(deleting).rejects.toThrow(
+      'The projects state changed while this change waited',
+    );
   });
 
   test('stores the state it returns instead, and tells the AI', async () => {
@@ -338,5 +469,81 @@ describe('onBeforeChange', () => {
     await tools.setters.handler({ value: 99 }, answering(true).context);
     expect(seen).toEqual([{ prev: 1, next: 99 }]);
     expect(count).toBe(10);
+  });
+});
+
+test('setters with an output schema keep the answers when results are validated', async () => {
+  let settings = { theme: 'light', sort: 'title' };
+  const tools = createStateTools({
+    name: 'settings',
+    description: 'Settings',
+    get: () => settings,
+    set: (value) => {
+      settings = value;
+    },
+    schema: z.object({ theme: z.string(), sort: z.string() }),
+    schemaSplit: ['theme', 'sort'],
+    onBeforeChange: async (_change, { elicit }) => {
+      if (!(await elicit('Change the settings?'))) {
+        throw new Error('The user chose not to change them.');
+      }
+    },
+  });
+  expect(tools.setters).toHaveLength(2);
+  for (const setter of tools.setters) {
+    const result = await setter.handler(
+      { theme: 'dark', sort: 'date' },
+      answering(false).context,
+    );
+    expect(setter.outputSchema?.parse(result)).toEqual({
+      success: false,
+      reason: 'The user chose not to change them.',
+      userAnswers: [{ question: 'Change the settings?', answer: 'no' }],
+    });
+  }
+});
+
+describe('tool descriptions', () => {
+  const asks =
+    "The web app may ask the user to confirm this change, so don't ask them first.";
+  const config = {
+    name: 'projects',
+    description: 'Projects',
+    get: initialProjects,
+    set: () => {},
+    schema: ProjectsSchema,
+    expand: true,
+    onBeforeChange: () => {},
+  } as const;
+
+  test('with asksUser, say that the app may ask, for tools that change state', () => {
+    const tools = createStateTools({ ...config, asksUser: true });
+    for (const tool of tools.tools) {
+      if (tool.name.startsWith('get_')) {
+        expect(tool.description).not.toContain(asks);
+      } else {
+        expect(tool.description).toEndWith(asks);
+      }
+    }
+  });
+
+  test('stay as they are without asksUser', () => {
+    const tools = createStateTools(config);
+    for (const tool of tools.tools) {
+      expect(tool.description).not.toContain(asks);
+    }
+  });
+
+  test('stay as they are in code mode, whose programs cannot ask', () => {
+    const tools = createStateTools({
+      ...config,
+      asksUser: true,
+      codeMode: (() => {
+        throw new Error('Not called');
+      }) as unknown as CodeMode,
+    });
+    for (const tool of tools.tools) {
+      expect(tool.description).not.toContain(asks);
+    }
   });
 });

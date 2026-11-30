@@ -509,11 +509,26 @@ instead, or throw to reject the change. The error message is what the AI
 sees. If the state changes while it waits, the change is rejected:
 `elicit` throws once the user answers.
 
+Results list the answers to yes-or-no questions and choices as
+`userAnswers`, but not form answers. If it throws right after the user
+said no or closed the question, the call returns `success: false` with
+the message as `reason` instead of failing. Set `asksUser` so the AI
+doesn't ask the user first.
+
 Changes to the same state wait for each other, and `get` must return a
 value `structuredClone` can copy.
 
 Only changes made by the tools run it, not changes made elsewhere, as in
 your UI. Tools called from a code tool program can't ask the user.
+
+```ts
+asksUser?: boolean
+```
+
+Set when `onBeforeChange` asks the user to confirm changes. The generated
+tools that change the state then tell the AI that the web app may ask the
+user, so it doesn't ask first. Ignored in code mode, whose programs can't
+ask.
 
 ### `CreatedStateToolsBasic<T>`
 
@@ -732,7 +747,9 @@ Description for generated tools.
 
 Runs before a generated state tool stores a change. Return nothing to store
 `next`, return another state to store that instead, or throw to reject the
-change. The error message is what the AI sees.
+change. The error message is what the AI sees. If it throws right after the
+user said no or closed the question, the call returns `success: false` with
+the message as `reason` instead of failing.
 
 If the state changes while the user answers, `elicit` throws and the change
 is rejected.

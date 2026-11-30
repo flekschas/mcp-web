@@ -8,6 +8,9 @@ import { beforeChange, type OnBeforeChange } from './before-change.js';
 import { createMutex } from './serialize.js';
 import { assertNoTransforms } from './zod-schema-to-tools/utils.js';
 
+const ASKS_USER =
+  "The web app may ask the user to confirm this change, so don't ask them first.";
+
 /**
  * Configuration for creating state tools.
  */
@@ -51,6 +54,12 @@ export interface CreateStateToolsConfig<T> {
    * sees. If the state changes while it waits, the change is rejected:
    * `elicit` throws once the user answers.
    *
+   * Results list the answers to yes-or-no questions and choices as
+   * `userAnswers`, but not form answers. If it throws right after the user
+   * said no or closed the question, the call returns `success: false` with
+   * the message as `reason` instead of failing. Set `asksUser` so the AI
+   * doesn't ask the user first.
+   *
    * Changes to the same state wait for each other, and `get` must return a
    * value `structuredClone` can copy.
    *
@@ -68,6 +77,13 @@ export interface CreateStateToolsConfig<T> {
    * ```
    */
   onBeforeChange?: OnBeforeChange<T>;
+  /**
+   * Set when `onBeforeChange` asks the user to confirm changes. The generated
+   * tools that change the state then tell the AI that the web app may ask the
+   * user, so it doesn't ask first. Ignored in code mode, whose programs can't
+   * ask.
+   */
+  asksUser?: boolean;
 }
 
 /**
@@ -209,12 +225,16 @@ export function createStateTools<T>(
 
   const { set, wrap } = beforeChange({ ...config, onBeforeChange });
   const created = generateStateTools(config, set);
+  const note = config.asksUser && !config.codeMode ? `\n\n${ASKS_USER}` : '';
   // Generated tools that read are named `get_…` and never change anything, so
   // they don't wait for a question.
   const wrapped = new Map(
     created.tools
       .filter((tool) => !tool.name.startsWith('get_'))
-      .map((tool) => [tool, wrap(tool)]),
+      .map((tool) => [
+        tool,
+        wrap({ ...tool, description: tool.description + note }),
+      ]),
   );
   const toWrapped = (tool: ToolDefinitionZod) => wrapped.get(tool) ?? tool;
   return {

@@ -244,6 +244,13 @@ mcpWeb.addTool({
   in `set` right after storing the state, checking it's still as expected,
   so nothing changes if the change is rejected. Changes to the same state wait for each other,
   and a change whose call was cancelled meanwhile isn't stored
+- Set `asksUser: true` when `onBeforeChange` asks the user to confirm: the
+  generated tools that change the state then tell AI not to ask first
+- Results list answers to yes-or-no questions and choices as `userAnswers`
+  (not form answers). Throwing right after the user said no or closed the
+  question returns `{ success: false, reason }` instead of failing the call
+- For `addTool` handlers that ask, say so in the description ("Asks the user
+  to confirm, so don't ask them first") and return what the user chose
 - Handlers also get `signal`, which aborts once nobody waits for the result
 - Tools called from code-mode programs can't elicit
 - AI apps time out tool calls (Claude Desktop reportedly after ~60s), so keep
