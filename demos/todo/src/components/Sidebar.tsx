@@ -1,10 +1,7 @@
 import {
-  CheckIcon,
   InboxIcon,
-  MinusIcon,
   PlusCircleIcon,
   ChartBarSquareIcon,
-  XMarkIcon,
 } from '@heroicons/react/20/solid';
 import { useMCPWeb } from '@mcp-web/react';
 import { useAtom, useAtomValue } from 'jotai';
@@ -84,12 +81,18 @@ export function Sidebar() {
           {!mcpWeb.isMCPApp && (
           <button
             type="button"
-            className="flex items-center gap-1 rounded outline-2 outline-current/20 hover:outline-current/60 hover:bg-current/10 px-1.5 py-0.5 cursor-pointer text-xs"
+            className="flex items-center gap-1.5 rounded outline-2 outline-current/20 hover:outline-current/60 hover:bg-current/10 px-1.5 py-0.5 cursor-pointer text-xs"
             onClick={toggleConfigModal}
           >
-            {isConnected && <CheckIcon className="w-4 h-4" />}
-            {isConnecting && <MinusIcon className="w-4 h-4" />}
-            {!isConnected && !isConnecting && <XMarkIcon className="w-4 h-4" />}
+            <span
+              className={`w-2 h-2 rounded-full ${
+                isConnected
+                  ? 'bg-(--color-accent)'
+                  : isConnecting
+                    ? 'bg-yellow-500'
+                    : 'bg-zinc-500'
+              }`}
+            />
             MCP
             {config.idleTimeoutMs !== undefined && (
               <IdleCountdown
