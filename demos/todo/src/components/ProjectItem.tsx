@@ -42,12 +42,13 @@ export function ProjectItem({
       </button>
       <button
         type="button"
-        className={`opacity-0 group-hover:opacity-50 hover:opacity-100 inline-flex items-center justify-center rounded-md text-xs font-semibold cursor-pointer select-none w-6 h-6 transition-all absolute right-2 ${isActive ? 'text-(--color-bg)' : 'text-(--color-text)'}`}
+        className={`opacity-0 group-hover:opacity-50 hover:opacity-100 focus-visible:opacity-100 inline-flex items-center justify-center rounded-md text-xs font-semibold cursor-pointer select-none w-6 h-6 transition-all absolute right-2 ${isActive ? 'text-(--color-bg)' : 'text-(--color-text)'}`}
         onClick={(e) => {
           e.stopPropagation();
           onEdit();
         }}
         title="Edit project"
+        aria-label={`Edit project "${project.title}"`}
       >
         <PencilIcon className="w-3 h-3" />
       </button>

@@ -7,13 +7,13 @@ import { Header } from './components/Header';
 import { MainContent } from './components/MainContent';
 import { Sidebar } from './components/Sidebar';
 import { themeAtom } from './states';
-import { projectTools, settingsTools, todoTools } from './mcp-tools';
+import { projectTools, settingsTools, todoTools, viewTools } from './mcp-tools';
 
 function App() {
   const [theme] = useAtom(themeAtom);
 
   // Register all state tools app-wide
-  useMCPTools(todoTools, projectTools, settingsTools);
+  useMCPTools(todoTools, projectTools, settingsTools, viewTools);
 
   // Register MCP Apps for visual AI rendering
   useMCPApps(statisticsApp);
