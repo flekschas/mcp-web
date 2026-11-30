@@ -112,6 +112,9 @@ const addViewTool = createTool({
     const config = store.get(higlassViewConfigAtom);
     const views = [...config.views];
     const parsed = viewSchema.parse(view);
+    // HiGlass builds a view without a UID again on every config change, which
+    // resets it to its initial domains.
+    parsed.uid ??= crypto.randomUUID();
     const insertAt = index ?? views.length;
     views.splice(insertAt, 0, parsed);
     store.set(higlassViewConfigAtom, { ...config, views });
