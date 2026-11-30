@@ -1,3 +1,11 @@
+## Next
+
+`@mcp-web/core`:
+
+- feat: `asksUser` option of `createStateTools` and `addStateTools`. Set it when `onBeforeChange` asks the user to confirm, and the generated tools that change the state tell AI that the app may ask, so it doesn't ask in the chat first
+- feat: with `onBeforeChange`, results list the user's answers to yes-or-no questions and choices as `userAnswers`, and a change the hook rejects right after the user said no returns `{ success: false, reason }` instead of failing the call
+- fix: setters without `expand` no longer drop the note that the app stored a different value
+
 ## v0.3.0
 
 `@mcp-web/core`:

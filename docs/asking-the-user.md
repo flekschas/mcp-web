@@ -26,6 +26,11 @@ mcp.addTool({
 });
 ```
 
+Say in the tool's description that it asks the user, for example "Asks the
+user to confirm, so don't ask them first." Otherwise AI may ask the user in
+the chat too, and the user answers twice. Return what the user chose, so AI
+can report it and doesn't ask again.
+
 Handlers can leave out the second argument. It also has a `signal` that
 aborts once nobody waits for the result any more, for example because the call
 timed out. Check it before changing anything after a long wait.
@@ -129,6 +134,7 @@ const projectTools = createStateTools({
   set: (value) => store.set(projectsAtom, value),
   schema: ProjectsSchema,
   expand: true,
+  asksUser: true,
   onBeforeChange: async ({ prev, next }, { elicit }) => {
     const removed = Object.keys(prev).filter((id) => !(id in next));
     if (removed.length === 0) return;
@@ -144,6 +150,40 @@ const projectTools = createStateTools({
 - Return another state to store that instead. It must match the schema, and
   the AI is told that a different value was stored.
 - Throw to reject the change. The error message is what the AI sees.
+
+With `asksUser: true`, the generated tools that change the state say in their
+descriptions that the app may ask the user to confirm, so the AI calls them
+without asking first. Set it only if the hook asks before changes the AI
+should otherwise confirm, since the AI then won't ask.
+
+Results list the yes-or-no questions and choices the user answered. A
+yes-or-no answer is `"yes"` or `"no"`, and a choice that is declined or
+cancelled is `"no answer"`. Form answers are left out, since they may hold
+what the user typed:
+
+```json
+{
+  "success": true,
+  "userAnswers": [
+    {
+      "question": "Delete the project \"Genomics\"? 2 todos belong to it.",
+      "answer": "Move the todos to the inbox"
+    }
+  ]
+}
+```
+
+If the hook throws right after the user said no or closed the question, the
+call doesn't fail. The AI gets `success: false` with the error message as
+`reason`, and the answers. Other errors still fail the call:
+
+```json
+{
+  "success": false,
+  "reason": "The user chose not to delete.",
+  "userAnswers": [{ "question": "Delete Genomics?", "answer": "no" }]
+}
+```
 
 If the state changes while the user answers, for example because the user
 edits it in your UI, `elicit` throws once the user answers and the change is

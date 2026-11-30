@@ -3,7 +3,7 @@ import type {
   ToolDefinitionZod,
   ToolHandlerContext,
 } from '@mcp-web/types';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { createMutex } from './serialize.js';
 
 /** A change a generated state tool is about to store. */
@@ -17,7 +17,9 @@ export interface StateChange<T> {
 /**
  * Runs before a generated state tool stores a change. Return nothing to store
  * `next`, return another state to store that instead, or throw to reject the
- * change. The error message is what the AI sees.
+ * change. The error message is what the AI sees. If it throws right after the
+ * user said no or closed the question, the call returns `success: false` with
+ * the message as `reason` instead of failing.
  *
  * If the state changes while the user answers, `elicit` throws and the change
  * is rejected.
@@ -63,6 +65,11 @@ export function beforeChange<T>({
 
   const wrap = (tool: ToolDefinitionZod): ToolDefinitionZod => ({
     ...tool,
+    // Validating a result drops fields its schema leaves out.
+    outputSchema:
+      tool.outputSchema instanceof z.ZodObject
+        ? tool.outputSchema.extend(resultFields)
+        : tool.outputSchema,
     handler: (input: unknown, context: ToolHandlerContext) =>
       runExclusive(async () => {
         // A call cancelled while it waited for its turn changes nothing, so a
@@ -86,28 +93,56 @@ export function beforeChange<T>({
         };
         // Code after an answer runs only if the state is still as asked about.
         const ask = context.elicit as (...args: unknown[]) => Promise<unknown>;
-        const elicit = (async (...args: unknown[]) => {
-          const answer = await ask(...args);
+        const userAnswers: UserAnswer[] = [];
+        let saidNo = false;
+        const elicit = (async (question: string, ...rest: unknown[]) => {
+          // A question that fails to be asked isn't a no.
+          saidNo = false;
+          const answer = await ask(question, ...rest);
           assertUnchanged();
+          saidNo = answer === false || answer === undefined;
+          // Form answers can hold what the user typed, which the app may not
+          // want the AI to see.
+          const form = rest[0];
+          if (form === undefined || Array.isArray(form)) {
+            userAnswers.push({ question, answer: describeAnswer(answer) });
+          }
           return answer;
         }) as Elicit;
 
-        // Copies, so editing them can't change what is stored or compared.
-        const replacement = await onBeforeChange(
-          { prev: structuredClone(prev), next: structuredClone(next) },
-          { ...context, elicit },
-        );
+        let replacement: T | undefined;
+        try {
+          // Copies, so editing them can't change what is stored or compared.
+          replacement = (await onBeforeChange(
+            { prev: structuredClone(prev), next: structuredClone(next) },
+            { ...context, elicit },
+          )) as T | undefined;
+        } catch (error) {
+          // Rejecting right after the user said no is their decision, not a
+          // failure. A conflict or a cancelled call still fails.
+          const rejectedByUser =
+            saidNo && !context.signal.aborted && isEqual(get(), prev);
+          if (!rejectedByUser) throw error;
+          return {
+            success: false,
+            reason: error instanceof Error ? error.message : String(error),
+            ...(userAnswers.length > 0 && { userAnswers }),
+          };
+        }
         assertUnchanged();
         context.signal.throwIfAborted();
-        if (replacement === undefined || isEqual(replacement, next)) {
-          set(next);
-          return result;
-        }
+        const replaced =
+          replacement !== undefined && !isEqual(replacement, next);
+        set(replaced ? schema.parse(replacement) : next);
 
-        set(schema.parse(replacement));
-        const note =
-          'The app stored a different value than requested. Get the state to see it.';
-        return isPlainObject(result) ? { ...result, note } : result;
+        if (!isPlainObject(result)) return result;
+        return {
+          ...result,
+          ...(replaced && {
+            note: 'The app stored a different value than requested. Get the state to see it.',
+          }),
+          ...(userAnswers.length > 0 && { userAnswers }),
+        };
       }),
   });
 
@@ -119,6 +154,32 @@ export function beforeChange<T>({
     },
     wrap,
   };
+}
+
+/** What the wrapped tools add to results that have an output schema. */
+const resultFields = {
+  reason: z.string().optional(),
+  note: z.string().optional(),
+  userAnswers: z
+    .array(z.object({ question: z.string(), answer: z.string() }))
+    .optional(),
+};
+
+/** A yes-or-no question or a choice the user answered, for the AI. */
+interface UserAnswer {
+  question: string;
+  answer: string;
+}
+
+/**
+ * Yes-or-no answers as words. A choice that is declined or cancelled has no
+ * answer.
+ */
+function describeAnswer(answer: unknown): string {
+  if (answer === true) return 'yes';
+  if (answer === false) return 'no';
+  if (answer === undefined) return 'no answer';
+  return String(answer);
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

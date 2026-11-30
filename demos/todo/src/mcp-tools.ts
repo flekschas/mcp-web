@@ -146,6 +146,7 @@ export const projectTools = createStateTools({
   schema: ProjectsSchema,
   expand: true,
   onBeforeChange: confirmDeletion,
+  asksUser: true,
 });
 
 /**
