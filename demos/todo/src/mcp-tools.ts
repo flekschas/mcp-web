@@ -15,6 +15,7 @@ import {
   SortOrderSchema,
   ThemeSchema,
   TodosSchema,
+  ViewSchema,
 } from './schemas';
 import {
   projectsAtom,
@@ -25,6 +26,7 @@ import {
   todosAtom,
   viewAtom,
 } from './states';
+import type { View } from './types';
 
 const store = getDefaultStore();
 
@@ -62,8 +64,8 @@ export const todoTools = createStateTools({
   expand: true,
 });
 
-const DELETE_TODOS = 'Delete the todos too';
-const MOVE_TODOS = 'Move the todos to the inbox';
+export const DELETE_TODOS = 'Delete the todos too';
+export const MOVE_TODOS = 'Move the todos to the inbox';
 const DECLINED = 'The user chose not to delete.';
 
 /**
@@ -161,4 +163,21 @@ export const settingsTools = createStateTools({
     sort_order: createStateTriple(store, sortOrderAtom, SortOrderSchema),
     show_completed: createStateTriple(store, showCompletedAtom, ShowCompletedSchema),
   }),
+});
+
+/**
+ * What the page shows, so AI can open a project or the statistics.
+ * Generates: get_view, set_view
+ */
+export const viewTools = createStateTools({
+  name: 'view',
+  description: 'What the page shows: the inbox, the statistics, or a project',
+  get: () => store.get(viewAtom),
+  set: (value: View) => {
+    if (value.type === 'project' && !(value.id in store.get(projectsAtom))) {
+      throw new Error(`No project has the ID "${value.id}"`);
+    }
+    store.set(viewAtom, value);
+  },
+  schema: ViewSchema,
 });

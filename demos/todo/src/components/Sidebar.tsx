@@ -13,6 +13,7 @@ import config from '../../mcp-web.config';
 import { ProjectSchema } from '../schemas';
 import { inboxCountAtom, projectCountsAtom, projectsAtom, viewAtom } from '../states';
 import { ConfigModal } from './ConfigModal';
+import { DeleteProjectDialog } from './DeleteProjectDialog';
 import { IdleCountdown } from './IdleCountdown';
 import { ProjectForm } from './ProjectForm';
 import { ProjectItem } from './ProjectItem';
@@ -27,7 +28,11 @@ export function Sidebar() {
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [newProjectTitle, setNewProjectTitle] = useState('');
   const [newProjectPattern, setNewProjectPattern] = useState('pattern-dots');
+  const [newProjectDescription, setNewProjectDescription] = useState('');
   const [showConfigModal, setShowConfigModal] = useState(false);
+  const [deletingProjectId, setDeletingProjectId] = useState<string | null>(
+    null,
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,6 +45,7 @@ export function Sidebar() {
         ...existingProject,
         title: newProjectTitle.trim(),
         pattern: newProjectPattern,
+        description: newProjectDescription.trim() || null,
       };
       setProjects({ ...projects, [editingProjectId]: updatedProject });
     } else {
@@ -47,6 +53,7 @@ export function Sidebar() {
       const newProject = ProjectSchema.parse({
         title: newProjectTitle.trim(),
         pattern: newProjectPattern,
+        description: newProjectDescription.trim() || null,
       });
       setProjects(prev => ({ ...prev, [newProject.id]: newProject }));
     }
@@ -59,6 +66,7 @@ export function Sidebar() {
     setEditingProjectId(null);
     setNewProjectTitle('');
     setNewProjectPattern('pattern-dots');
+    setNewProjectDescription('');
   };
 
   const toggleConfigModal = () => {
@@ -119,6 +127,7 @@ export function Sidebar() {
               setEditingProjectId(null);
               setNewProjectTitle('');
               setNewProjectPattern('pattern-dots');
+              setNewProjectDescription('');
             }}
             className="inline-flex items-center justify-center size-9 text-(--color-border) hover:text-(--color-text) border-2 border-transparent rounded-md text-xs font-semibold transition-all cursor-pointer select-none w-6! h-6!"
             title="Add project"
@@ -131,8 +140,10 @@ export function Sidebar() {
           <ProjectForm
             title={newProjectTitle}
             pattern={newProjectPattern}
+            description={newProjectDescription}
             onTitleChange={setNewProjectTitle}
             onPatternChange={setNewProjectPattern}
+            onDescriptionChange={setNewProjectDescription}
             onSubmit={handleSubmit}
             onCancel={resetForm}
             isEditing={false}
@@ -148,10 +159,13 @@ export function Sidebar() {
                 key={project.id}
                 title={newProjectTitle}
                 pattern={newProjectPattern}
+                description={newProjectDescription}
                 onTitleChange={setNewProjectTitle}
                 onPatternChange={setNewProjectPattern}
+                onDescriptionChange={setNewProjectDescription}
                 onSubmit={handleSubmit}
                 onCancel={resetForm}
+                onDelete={() => setDeletingProjectId(project.id)}
                 isEditing={true}
               />
             );
@@ -169,10 +183,19 @@ export function Sidebar() {
                 setShowProjectForm(true);
                 setNewProjectTitle(project.title);
                 setNewProjectPattern(project.pattern || 'pattern-dots');
+                setNewProjectDescription(project.description ?? '');
               }}
             />
           );
         })}
+
+        {deletingProjectId && (
+          <DeleteProjectDialog
+            projectId={deletingProjectId}
+            onClose={() => setDeletingProjectId(null)}
+            onDeleted={resetForm}
+          />
+        )}
 
         {/* MCP Configuration Modal */}
         <ConfigModal
