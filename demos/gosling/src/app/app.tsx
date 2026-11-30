@@ -1,4 +1,5 @@
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useState } from 'react';
 import config from '../../mcp-web.config';
 import { Chart } from '../chart/chart.tsx';
 import { SpecEditor } from '../editor/spec-editor.tsx';
@@ -12,6 +13,10 @@ import { editorTextAtom, keptEditorText, specAtom } from '../spec/states.ts';
 import { CodeModeNotice } from './code-mode-notice.tsx';
 import { CodeModeSwitch } from './code-mode-switch.tsx';
 import { IdleCountdown } from './idle-countdown.tsx';
+import {
+  readSpecEditorHidden,
+  SpecEditorToggle,
+} from './spec-editor-toggle.tsx';
 
 const STATUS_COLORS = {
   error: 'bg-red-500',
@@ -26,14 +31,15 @@ export function App() {
   const setHelpModalOpen = useSetAtom(helpModalOpenAtom);
   const [spec, setSpec] = useAtom(specAtom);
   const setEditorText = useSetAtom(editorTextAtom);
+  const [editorHidden, setEditorHidden] = useState(readSpecEditorHidden);
 
   return (
     <div className="flex flex-col h-screen">
-      <header className="flex items-center justify-between gap-4 px-4 py-2 bg-zinc-950 text-zinc-300 text-xs">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 bg-zinc-950 text-zinc-300 text-xs">
         <h1 className="text-white text-lg whitespace-nowrap">
           <strong className="font-bold">MCP-Web:</strong> Gosling
         </h1>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label="Load an example"
             className="p-2 bg-zinc-950 border border-zinc-800 rounded cursor-pointer hover:bg-zinc-800"
@@ -52,6 +58,11 @@ export function App() {
               </option>
             ))}
           </select>
+          <SpecEditorToggle
+            hidden={editorHidden}
+            onChange={setEditorHidden}
+            controls="spec-editor"
+          />
           <CodeModeSwitch />
           <button
             type="button"
@@ -73,9 +84,18 @@ export function App() {
         </div>
       </header>
 
-      <main className="relative flex-grow min-h-0 grid grid-rows-2 md:grid-rows-1 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <main
+        className={`relative flex-grow min-h-0 grid ${
+          editorHidden
+            ? 'grid-rows-1 grid-cols-1'
+            : 'grid-rows-2 grid-cols-1 md:grid-rows-1 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]'
+        }`}
+      >
+        {/* Hidden instead of unmounted, so the editor keeps unfinished text. */}
         <section
+          id="spec-editor"
           aria-label="Spec editor"
+          hidden={editorHidden}
           className="min-h-0 border-b md:border-b-0 md:border-r border-zinc-200"
         >
           <SpecEditor
