@@ -68,6 +68,7 @@ import type {
   Tool,
 } from '@modelcontextprotocol/sdk/types.js';
 import type { z } from 'zod';
+import { readAuthToken } from './runtime/auth-token.js';
 import type { Scheduler } from './runtime/scheduler.js';
 import { TimerScheduler } from './runtime/scheduler.js';
 import type {
@@ -288,8 +289,10 @@ interface McpSession {
   id: string;
   /** Auth token associated with this MCP session */
   authToken?: string;
-  /** Whether the client declared that it can show MCP App views. */
+  /** Whether the client may show MCP App views. */
   showsMCPApps: boolean;
+  /** Whether the client closed the session with `DELETE`. */
+  closed?: boolean;
   /** When the session was created */
   createdAt: number;
   /** Last activity timestamp for idle timeout */
@@ -387,6 +390,10 @@ const buildQueryUrl = (agentUrl: string, uuid: string): string => {
  * to the host has it, so the public file can't offer tools to a site that
  * frames it.
  */
+/** A session ID the bridge issues, with its suffix in the first group. */
+const SESSION_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\..+)$/;
+
 function markAsView(html: string): string {
   const mark = `<meta name="${MCP_APP_VIEW_META_NAME}">`;
   let end = html.match(/^\s*<!doctype[^>]*>/i)?.[0].length ?? 0;
@@ -457,6 +464,13 @@ export class MCPWebBridge {
 
   // MCP protocol sessions (Remote MCP / Streamable HTTP)
   #mcpSessions = new Map<string, McpSession>();
+
+  /**
+   * Suffixes of session IDs that tell whether the client may show MCP App
+   * views. Session IDs are `<UUID><suffix>`.
+   */
+  static readonly #VIEWS_SUFFIX = '.views';
+  static readonly #NO_VIEWS_SUFFIX = '.noviews';
 
   /**
    * Running `tools/call` requests, by the AI app's MCP session or auth token
@@ -1115,17 +1129,20 @@ export class MCPWebBridge {
         .get('accept')
         ?.includes('text/event-stream');
       if (acceptsSSE) {
-        // Token-free sessions get no notifications, since those follow
-        // browser tabs, so they get no stream either.
-        const mcpSession = this.#mcpSessions.get(
-          req.headers.get('mcp-session-id') ?? '',
-        );
+        const mcpSessionId = req.headers.get('mcp-session-id');
+        // Notifications follow browser tabs, which need the token, so a
+        // forgotten session is rebuilt here only from a request with one.
+        const mcpSession = mcpSessionId
+          ? this.#resumeMcpSession(mcpSessionId, readAuthToken(req), false)
+          : undefined;
+        // Token-free sessions get no notifications, so they get no stream
+        // either.
         if (mcpSession && !mcpSession.authToken) {
           debug(`← 405 (no SSE without a token) [${Date.now() - startTime}ms]`);
           return jsonResponse(405, { error: 'Method not allowed' });
         }
         debug(`  Opening SSE stream`);
-        return this.#handleSSEStream(req);
+        return this.#handleSSEStream(mcpSessionId, mcpSession);
       }
 
       // Plain GET returns server info (no auth required)
@@ -1319,13 +1336,7 @@ export class MCPWebBridge {
         }
       }
 
-      // Extract auth token from header OR URL query param (for Remote MCP compatibility)
-      const authHeader = req.headers.get('authorization');
-      const url = new URL(req.url, 'http://localhost');
-      const authToken =
-        authHeader?.replace('Bearer ', '') ??
-        url.searchParams.get('token') ??
-        undefined;
+      const authToken = readAuthToken(req);
       const mcpSessionId = req.headers.get('mcp-session-id');
       const queryId = mcpRequest.params?._meta?.queryId;
       const hasMCPApp = !!getMCPAppPage(this.#config.mcpApp);
@@ -1382,15 +1393,22 @@ export class MCPWebBridge {
         return jsonResponse(202, '');
       }
 
-      // For all other requests, validate MCP session if provided
       const mcpSession = mcpSessionId
-        ? this.#mcpSessions.get(mcpSessionId)
+        ? this.#resumeMcpSession(mcpSessionId, authToken, hasMCPApp)
         : undefined;
-      if (mcpSessionId) {
-        if (!mcpSession) {
-          return jsonResponse(404, { error: 'MCP session not found' });
-        }
-        mcpSession.lastActivity = Date.now();
+      if (mcpSession) mcpSession.lastActivity = Date.now();
+
+      // A query can only use the tools of its browser session. Anyone else
+      // who calls `open_app` or reads its view gets them, even if the tool
+      // isn't listed for them. They need no MCP session, so they work for an
+      // unknown one too.
+      if (!queryId) {
+        const mcpAppResponse = await this.#handleMCPAppRequest(mcpRequest);
+        if (mcpAppResponse) return mcpAppResponse;
+      }
+
+      if (mcpSessionId && !mcpSession) {
+        return jsonResponse(404, { error: 'MCP session not found' });
       }
       // The stdio client sends whether its host shows views with each
       // request. Older ones don't, and get the view.
@@ -1440,13 +1458,6 @@ export class MCPWebBridge {
           MissingAuthenticationErrorCode,
         );
       }
-
-      // A query can only use the tools of its browser session.
-      const mcpAppResponse =
-        queryId || !offersMCPApp
-          ? undefined
-          : await this.#handleMCPAppRequest(mcpRequest);
-      if (mcpAppResponse) return mcpAppResponse;
 
       if (sessions.size === 0) {
         // No browser sessions connected — return synthetic fallback responses
@@ -1741,13 +1752,16 @@ export class MCPWebBridge {
       mcpRequest.method === 'tools/call' &&
       mcpRequest.params?.name === MCP_APP_TOOL_NAME
     ) {
+      // The host loads the view after this reply, so whether it loads is
+      // unknown here.
+      const loading = `The chat shows ${this.#config.name} once it loads. You can't tell whether it loaded, so don't tell the user it's open.`;
       return this.#mcpSuccessResponse(mcpRequest.id, {
         content: [
           {
             type: 'text',
             text: this.#config.disableAppTools
-              ? `Opened ${this.#config.name} in the chat. Once it has loaded and connected, its tools come through this server.`
-              : `Opened ${this.#config.name} in the chat. If it offers you its own tools, they come from the open app, not from this server, and may arrive only with the user's next message. If they aren't among your tools yet, don't wait for them: tell the user the app is open, and that they can reply, such as with "go ahead", for you to continue.`,
+              ? `${loading} Once it has loaded and connected, its tools come through this server.`
+              : `${loading} Its tools come from the app, not from this server, and may reach you only with the user's next message. If the user asked for more than opening the app and its tools aren't among yours yet, don't wait for them: tell the user you'll continue once they reply, such as with "go ahead". Otherwise, don't ask them to reply.`,
           },
         ],
       });
@@ -1896,16 +1910,11 @@ export class MCPWebBridge {
     authToken: string | undefined,
     showsMCPApps: boolean,
   ): Promise<{ result: unknown; sessionId: string }> {
-    // Create a new MCP session
-    const sessionId = crypto.randomUUID();
-    const mcpSession: McpSession = {
-      id: sessionId,
-      authToken,
-      showsMCPApps,
-      createdAt: Date.now(),
-      lastActivity: Date.now(),
-    };
-    this.#mcpSessions.set(sessionId, mcpSession);
+    const suffix = showsMCPApps
+      ? MCPWebBridge.#VIEWS_SUFFIX
+      : MCPWebBridge.#NO_VIEWS_SUFFIX;
+    const sessionId = `${crypto.randomUUID()}${suffix}`;
+    this.#addMcpSession(sessionId, authToken, showsMCPApps);
 
     const icon = await this.#getIcon();
     const instructions = this.#getInstructions(showsMCPApps);
@@ -2692,9 +2701,10 @@ export class MCPWebBridge {
    * Handles GET requests for SSE stream (Remote MCP server-initiated messages).
    * Claude Desktop opens this stream to receive notifications like tools/list_changed.
    */
-  #handleSSEStream(req: HttpRequest): SSEResponse {
-    const mcpSessionId = req.headers.get('mcp-session-id');
-
+  #handleSSEStream(
+    mcpSessionId: string | null,
+    mcpSession: McpSession | undefined,
+  ): SSEResponse {
     if (this.#config.debug) {
       console.log(
         `[MCP Debug]   SSE stream request, session: ${mcpSessionId || '[NONE]'}`,
@@ -2721,7 +2731,6 @@ export class MCPWebBridge {
       });
     }
 
-    const mcpSession = this.#mcpSessions.get(mcpSessionId);
     if (!mcpSession) {
       if (this.#config.debug) {
         console.log(`[MCP Debug]   SSE Error: MCP session not found`);
@@ -2768,22 +2777,70 @@ export class MCPWebBridge {
     });
   }
 
+  #addMcpSession(
+    id: string,
+    authToken: string | undefined,
+    showsMCPApps: boolean,
+  ): McpSession {
+    const mcpSession: McpSession = {
+      id,
+      authToken,
+      showsMCPApps,
+      createdAt: Date.now(),
+      lastActivity: Date.now(),
+    };
+    this.#mcpSessions.set(id, mcpSession);
+    return mcpSession;
+  }
+
+  /**
+   * Returns the MCP session with this ID, or `undefined` if it's closed or
+   * unknown.
+   *
+   * A session the bridge doesn't know, such as one it lost on a restart, is
+   * rebuilt from its ID alone, since clients may keep using it instead of
+   * starting a new one. Its suffix tells whether the client may show views,
+   * and the request's token becomes its token. Only IDs of the form the
+   * bridge issues are rebuilt, and only from a request with a token unless
+   * `withoutToken` is set. A session without a token takes the token of a
+   * later request.
+   */
+  #resumeMcpSession(
+    id: string,
+    authToken: string | undefined,
+    withoutToken: boolean,
+  ): McpSession | undefined {
+    const mcpSession = this.#mcpSessions.get(id);
+    if (mcpSession) {
+      if (mcpSession.closed) return undefined;
+      mcpSession.authToken ??= authToken;
+      return mcpSession;
+    }
+    if (!authToken && !withoutToken) return undefined;
+    const suffix = id.match(SESSION_ID_PATTERN)?.[1];
+    if (suffix === MCPWebBridge.#VIEWS_SUFFIX) {
+      return this.#addMcpSession(id, authToken, true);
+    }
+    if (suffix === MCPWebBridge.#NO_VIEWS_SUFFIX) {
+      return this.#addMcpSession(id, authToken, false);
+    }
+    return undefined;
+  }
+
   /**
    * Handles MCP session deletion (client explicitly closing session).
    */
   #handleMcpSessionDelete(sessionId: string): HttpResponse {
     const mcpSession = this.#mcpSessions.get(sessionId);
 
-    if (!mcpSession) {
+    if (!mcpSession || mcpSession.closed) {
       return jsonResponse(404, { error: 'MCP session not found' });
     }
 
-    // Clean up SSE stream if open
-    if (mcpSession.sseCleanup) {
-      mcpSession.sseCleanup();
-    }
-
-    this.#mcpSessions.delete(sessionId);
+    mcpSession.sseCleanup?.();
+    // Kept until it expires, so that the closed session isn't rebuilt.
+    mcpSession.closed = true;
+    mcpSession.lastActivity = Date.now();
     return jsonResponse(200, { success: true });
   }
 }

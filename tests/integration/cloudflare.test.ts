@@ -270,6 +270,31 @@ test('an MCP session id alone reaches the object that issued it', async () => {
   expect(deleted.status).toBe(200);
 }, 20_000);
 
+test('a session the object has lost is rebuilt from its id', async () => {
+  const authToken = 'cf-lost-session-token';
+  const room = (await deriveRoomId(authToken)) as string;
+  const listTools = (sessionId: string) =>
+    fetch(`http://${BRIDGE_URL}/`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+        authorization: `Bearer ${authToken}`,
+        'mcp-session-id': sessionId,
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+
+  // Never issued by this object, as if it had been evicted since.
+  const lost = await listTools(`${room}~${crypto.randomUUID()}.noviews`);
+  expect(lost.status).toBe(200);
+  const { result } = (await lost.json()) as { result: { tools: unknown[] } };
+  expect(result.tools).toBeDefined();
+
+  const unknown = await listTools(`${room}~${crypto.randomUUID()}`);
+  expect(unknown.status).toBe(404);
+});
+
 test('a socket whose token belongs to another room is closed', async () => {
   const authToken = 'cf-room-mismatch-token';
   const wrongRoom = await deriveRoomId('some-other-token');

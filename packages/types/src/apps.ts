@@ -191,12 +191,21 @@ export const MCP_APP_RESOURCE_URI = 'ui://mcp-web/page.html';
 export const MCP_APP_EXTENSION_ID = 'io.modelcontextprotocol/ui';
 
 /**
- * Whether an MCP client's `initialize` capabilities declare that it can show
- * MCP App views. Clients list the view types they show in `mimeTypes`.
+ * Whether an MCP client may show MCP App views, judged by its `initialize`
+ * capabilities. Clients list the view types they show in `mimeTypes`. A
+ * client that declares no capabilities at all, as Claude sometimes does,
+ * counts as showing views, so the app stays available to it.
  *
  * @internal
  */
 export function clientShowsMCPApps(capabilities: unknown): boolean {
+  if (
+    typeof capabilities !== 'object' ||
+    capabilities === null ||
+    Object.keys(capabilities).length === 0
+  ) {
+    return true;
+  }
   const mimeTypes = (
     capabilities as
       | { extensions?: Record<string, { mimeTypes?: unknown } | undefined> }

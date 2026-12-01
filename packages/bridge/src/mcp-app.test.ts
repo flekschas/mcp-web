@@ -4,7 +4,11 @@ import { createCloudflareBridge } from './adapters/cloudflare.js';
 import type { AssetsBinding } from './adapters/cloudflare-types.js';
 import { readAsset } from './adapters/read-asset.js';
 import { MCPWebBridge } from './core.js';
-import type { HttpResponse, WebSocketConnection } from './runtime/types.js';
+import type {
+  HttpResponse,
+  SSEResponse,
+  WebSocketConnection,
+} from './runtime/types.js';
 
 /** `initialize` params of a client that can show MCP App views. */
 const showsViews = {
@@ -29,6 +33,28 @@ function createBridge(
   const handlers = bridge.getHandlers();
 
   const sentToTab: string[] = [];
+
+  /** Connects a browser tab with the token `token`. */
+  const connectTab = async () => {
+    const ws: WebSocketConnection = {
+      send: () => {},
+      close: () => {},
+      readyState: 'OPEN',
+      onMessage: () => {},
+      offMessage: () => {},
+    };
+    await handlers.onWebSocketMessage(
+      'tab',
+      ws,
+      JSON.stringify({
+        type: 'authenticate',
+        sessionId: 'tab',
+        authToken: 'token',
+        origin: 'http://localhost',
+        timestamp: Date.now(),
+      }),
+    );
+  };
 
   /** Connects a browser session and starts a query that may use no tools. */
   const startRestrictedQuery = () => {
@@ -96,17 +122,47 @@ function createBridge(
       mcpSessionId: response.headers['Mcp-Session-Id'],
     };
   };
-  /** Sends a GET and returns its status. */
-  const get = async (path: string, headers: Record<string, string>) => {
+  /** Sends a request without a body, a GET by default, and returns its status. */
+  const get = async (
+    path: string,
+    headers: Record<string, string>,
+    method = 'GET',
+  ) => {
     const response = (await handlers.onHttpRequest({
-      method: 'GET',
+      method,
       url: `http://localhost${path}`,
       headers: { get: (name: string) => headers[name.toLowerCase()] ?? null },
       text: async () => '',
     })) as HttpResponse;
     return response.status;
   };
-  return Object.assign(request, { startRestrictedQuery, sentToTab, get });
+  /** Opens the notification stream and returns what it sends right away. */
+  const openStream = async (headers: Record<string, string>) => {
+    const response = (await handlers.onHttpRequest({
+      method: 'GET',
+      url: 'http://localhost/',
+      headers: {
+        get: (name: string) =>
+          ({ accept: 'text/event-stream', ...headers })[name.toLowerCase()] ??
+          null,
+      },
+      text: async () => '',
+    })) as HttpResponse | SSEResponse;
+    const sent: string[] = [];
+    if ('setup' in response)
+      response.setup(
+        (data) => sent.push(data),
+        () => {},
+      );
+    return { status: response.status, sent };
+  };
+  return Object.assign(request, {
+    startRestrictedQuery,
+    sentToTab,
+    get,
+    openStream,
+    connectTab,
+  });
 }
 
 test('with mcpApp, the bridge opens the app without a browser session', async () => {
@@ -245,8 +301,10 @@ test('a client that shows no views gets no open_app tool', async () => {
     { mcpApp: true },
     { 'mcp-web-apps/index.html': '<html><head></head>view</html>' },
   );
+  // Like Claude Code, which declares capabilities but no views.
+  const noViews = { capabilities: { roots: { listChanged: true } } };
 
-  const { result: init, mcpSessionId } = await request('initialize', {});
+  const { result: init, mcpSessionId } = await request('initialize', noViews);
   expect(init?.instructions).toBeUndefined();
 
   const { result: toolList } = await request(
@@ -258,24 +316,28 @@ test('a client that shows no views gets no open_app tool', async () => {
   expect(tools.map((tool) => tool.name)).toEqual(['get_connection_status']);
   expect(tools[0].description).not.toContain('open_app');
 
+  // A client that calls it anyway, or reads its view, still gets them.
   const { result: call } = await request(
     'tools/call',
     { name: 'open_app' },
     { mcpSessionId },
   );
-  expect(call?.isError).toBe(true);
-
-  // Claude checks a server this way, without a token, before adding it.
-  const { result: check, mcpSessionId: checkSessionId } = await request(
-    'initialize',
-    {},
-    { authToken: null },
+  expect(call?.isError).toBeUndefined();
+  const { result: read } = await request(
+    'resources/read',
+    { uri: 'ui://mcp-web/page.html' },
+    { mcpSessionId },
   );
-  expect(check?.serverInfo).toBeDefined();
+  expect(read?.contents).toHaveLength(1);
 
   // Without a token or views, AI is told how to add the token, not to open
   // the app.
-  const noTokenSession = { authToken: null, mcpSessionId: checkSessionId };
+  const { mcpSessionId: noTokenSessionId } = await request(
+    'initialize',
+    noViews,
+    { authToken: null },
+  );
+  const noTokenSession = { authToken: null, mcpSessionId: noTokenSessionId };
   const { result: status } = await request(
     'tools/call',
     { name: 'get_connection_status' },
@@ -292,6 +354,132 @@ test('a client that shows no views gets no open_app tool', async () => {
   ]) {
     expect(text).toContain('?token=');
     expect(text).not.toContain('open_app');
+  }
+});
+
+const viewFiles = {
+  'mcp-web-apps/index.html': '<html><head></head>view</html>',
+};
+
+/**
+ * Two bridges with `mcpApp`. The second stands in for the first after it lost
+ * its sessions, such as on Cloudflare after an idle Durable Object was
+ * evicted.
+ */
+function createRestartedBridge() {
+  const before = createBridge({ mcpApp: true }, viewFiles);
+  const after = createBridge({ mcpApp: true }, viewFiles);
+  const toolNames = async (mcpSessionId: string) => {
+    const { result } = await after('tools/list', {}, { mcpSessionId });
+    const tools = (result?.tools ?? []) as Array<{ name: string }>;
+    return tools.map((tool) => tool.name);
+  };
+  return { before, after, toolNames };
+}
+
+test('a forgotten session is rebuilt from its ID', async () => {
+  const { before, after, toolNames } = createRestartedBridge();
+
+  const { mcpSessionId: views } = await before('initialize', showsViews);
+  expect(await toolNames(views)).toContain('open_app');
+
+  const { mcpSessionId: noViews } = await before('initialize', {
+    capabilities: { roots: { listChanged: true } },
+  });
+  expect(await toolNames(noViews)).toEqual(['get_connection_status']);
+
+  // An ID the bridge doesn't issue, such as one without a suffix from an
+  // older version, stays unknown, but the app still opens.
+  for (const mcpSessionId of ['made-up', crypto.randomUUID()]) {
+    const { error } = await after('tools/list', {}, { mcpSessionId });
+    expect(String(error)).toBe('MCP session not found');
+    const { result: read } = await after(
+      'resources/read',
+      { uri: 'ui://mcp-web/page.html' },
+      { mcpSessionId },
+    );
+    expect(read?.contents).toHaveLength(1);
+  }
+});
+
+test('a forgotten session gets notifications again', async () => {
+  const { before, after } = createRestartedBridge();
+  const { mcpSessionId } = await before('initialize', showsViews);
+  const idOnly = { 'mcp-session-id': mcpSessionId };
+
+  // Clients reopen the stream with the session ID alone, which doesn't tell
+  // the token, so the session isn't rebuilt from it.
+  const early = await after.openStream(idOnly);
+  expect(early.sent.join()).toContain('MCP session not found');
+
+  // The next request with the token rebuilds it, and the stream then gets
+  // the session's notifications.
+  await after('tools/list', {}, { mcpSessionId });
+  const stream = await after.openStream(idOnly);
+  await after.connectTab();
+  expect(stream.sent.join()).toContain('notifications/tools/list_changed');
+
+  // A session without a token gets no stream.
+  const { mcpSessionId: tokenFree } = await before('initialize', showsViews, {
+    authToken: null,
+  });
+  await after('tools/list', {}, { authToken: null, mcpSessionId: tokenFree });
+  const { status } = await after.openStream({ 'mcp-session-id': tokenFree });
+  expect(status).toBe(405);
+});
+
+test('a closed session is not rebuilt', async () => {
+  const request = createBridge({ mcpApp: true }, viewFiles);
+  const { mcpSessionId } = await request('initialize', showsViews);
+  const close = () =>
+    request.get('/', { 'mcp-session-id': mcpSessionId }, 'DELETE');
+
+  expect(await close()).toBe(200);
+  const { error } = await request('tools/list', {}, { mcpSessionId });
+  expect(String(error)).toBe('MCP session not found');
+  const stream = await request.openStream({
+    authorization: 'Bearer token',
+    'mcp-session-id': mcpSessionId,
+  });
+  expect(stream.sent.join()).toContain('MCP session not found');
+  expect(await close()).toBe(404);
+});
+
+test('without mcpApp, a forgotten session needs the token', async () => {
+  const request = createBridge({});
+  const mcpSessionId = `${crypto.randomUUID()}.noviews`;
+
+  const { error } = await request(
+    'tools/list',
+    {},
+    { authToken: null, mcpSessionId },
+  );
+  expect(error).toBeDefined();
+  // No session was left behind.
+  expect(
+    await request.get('/', { 'mcp-session-id': mcpSessionId }, 'DELETE'),
+  ).toBe(404);
+
+  const { result } = await request('tools/list', {}, { mcpSessionId });
+  expect(result?.tools).toBeDefined();
+});
+
+test('a client that declares no capabilities gets open_app', async () => {
+  const request = createBridge({ mcpApp: true });
+  // Claude checks a server this way, without a token, and may keep using
+  // such a session for the chat.
+  for (const params of [{}, { capabilities: {} }]) {
+    const { result: init, mcpSessionId } = await request('initialize', params, {
+      authToken: null,
+    });
+    expect(init?.instructions).toContain('open_app');
+    const { result } = await request(
+      'tools/list',
+      {},
+      { authToken: null, mcpSessionId },
+    );
+    const tools = result?.tools as Array<{ name: string }>;
+    expect(tools.map((tool) => tool.name)).toContain('open_app');
   }
 });
 

@@ -17,6 +17,13 @@
 
 - feat: `annotations` option of `createApp()`
 
+`@mcp-web/bridge`:
+
+- fix: the reply of `open_app` no longer has AI tell the user that the app is open before it has loaded, or ask for a reply such as "go ahead" when the user only asked to open the app
+- fix: a client that declares no capabilities, as Claude sometimes does, gets the `open_app` tool. Only a client that declares capabilities without MCP App views doesn't
+- fix: `open_app` calls and reads of its view are answered in any MCP session, including one that doesn't list the tool
+- fix: a session the bridge has lost, such as on Cloudflare after an idle Durable Object was evicted, is rebuilt from its ID and the token of the next request that has one, instead of failing with `404`. Claude kept using such a session, so opening the app failed with "Unable to reach …". Session IDs now end in `.views` or `.noviews` for this, and a session closed with `DELETE` isn't rebuilt
+
 ## v0.3.0
 
 `@mcp-web/core`:

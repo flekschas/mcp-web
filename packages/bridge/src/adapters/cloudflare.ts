@@ -29,9 +29,9 @@
  * in-memory state, which is gone once the object is evicted, so an alarm would
  * only wake an object up to inspect maps that no longer exist.
  *
- * MCP sessions live in memory too. A client idle across an eviction or a deploy
- * gets `404` for its `Mcp-Session-Id` and re-initializes, as the MCP spec
- * requires.
+ * MCP sessions live in memory too, so an eviction or a deploy clears them,
+ * along with their notification streams. The core rebuilds a cleared session
+ * when its client uses it again.
  *
  * @see https://developers.cloudflare.com/durable-objects/
  */
@@ -39,6 +39,7 @@
 import type { MCPWebConfig } from '@mcp-web/types';
 import { deriveRoomId } from '@mcp-web/types';
 import { MCPWebBridge } from '../core.js';
+import { readAuthToken } from '../runtime/auth-token.js';
 import { TimerScheduler } from '../runtime/scheduler.js';
 import type { HttpRequest, WebSocketConnection } from '../runtime/types.js';
 import { isSSEResponse } from '../runtime/types.js';
@@ -692,11 +693,9 @@ async function resolveRoom(
     if (room) return room;
   }
 
-  // Parsed exactly as the core parses it, so the router and the core never
-  // disagree about what the token is.
-  const token =
-    request.headers.get('authorization')?.replace('Bearer ', '') ??
-    url.searchParams.get('token');
+  // Parsed with the core's parser, so the router and the core never disagree
+  // about what the token is.
+  const token = readAuthToken(request);
 
   // Requests without a token share one object: CORS preflights, plain
   // server-info GETs, and, with `mcpApp`, the MCP sessions of clients that
