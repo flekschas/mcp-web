@@ -24,6 +24,7 @@ export const mcpWeb = new MCPWeb({
 
 export const getGameStateToolDefinition = mcpWeb.addTool({
   name: 'get_game_state',
+  annotations: { readOnlyHint: true, openWorldHint: false },
   description: 'Get the current game state including board, turn, and move history. As wel as all valid moves for the current player',
   handler: () => {
     const { moveHistory, ...rest } = state.gameState;
@@ -34,6 +35,8 @@ export const getGameStateToolDefinition = mcpWeb.addTool({
 
 export const makeMoveToolDefinition = mcpWeb.addTool({
   name: 'make_move',
+  // A move can capture pieces and can't be undone.
+  annotations: { destructiveHint: true, openWorldHint: false },
   description: 'Make a move for the current player in the game',
   handler: (move) => {
     const currentPlayer = state.gameState.currentTurn;

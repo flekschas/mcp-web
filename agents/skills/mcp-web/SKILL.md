@@ -117,7 +117,9 @@ mcpWeb.addTool({
   handler: (input) => { /* ... */ },
   inputSchema: CompleteTodoSchema,
   // Optional MCP hints: readOnlyHint, destructiveHint, idempotentHint, ...
-  annotations: { idempotentHint: true },
+  // Mark tools that only read with readOnlyHint: true. Hosts such as Claude
+  // may offer "Always allow" only for read-only tools.
+  annotations: { destructiveHint: false, idempotentHint: true },
 });
 ```
 

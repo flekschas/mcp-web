@@ -1,4 +1,4 @@
-import type { ToolDefinitionZod } from '@mcp-web/types';
+import type { ToolAnnotations, ToolDefinitionZod } from '@mcp-web/types';
 import { z } from 'zod';
 import { BaseTool } from '../base.js';
 import { functionSignature } from './description.js';
@@ -67,6 +67,10 @@ export class SignatureLookupTool extends BaseTool<
 
   get outputSchema(): typeof LookupOutputSchema {
     return LookupOutputSchema;
+  }
+
+  override get annotations(): ToolAnnotations {
+    return { readOnlyHint: true, openWorldHint: false };
   }
 
   get handler(): (

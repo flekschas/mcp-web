@@ -29,6 +29,7 @@ export const HiGlass = () => {
     mcp.addTool({
       name: 'higlass_screenshot',
       description: 'Take a screenshot of the current HiGlass view',
+      annotations: { readOnlyHint: true, openWorldHint: false },
       handler: async () => {
         const blob: Blob = await higlass.createPNGBlobPromise();
         const img = await createImageBitmap(blob);

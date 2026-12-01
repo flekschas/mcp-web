@@ -43,6 +43,12 @@ get handler(): (params: z.infer<TInput>) => z.infer<TOutput> | Promise<z.infer<T
 Function that executes the tool logic.
 
 ```ts
+get annotations(): ToolAnnotations | undefined
+```
+
+Hints about the tool's behavior, such as `readOnlyHint`.
+
+```ts
 get definition(): ToolDefinition
 ```
 

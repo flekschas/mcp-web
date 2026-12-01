@@ -1,4 +1,4 @@
-import { AppDefinitionSchema } from '@mcp-web/types';
+import { AppDefinitionSchema, type ToolAnnotations } from '@mcp-web/types';
 import type { ComponentType } from 'react';
 import type { z } from 'zod';
 
@@ -68,6 +68,11 @@ export interface CreateAppConfig<
   url?: string;
   /** Resource URI for the app (defaults to ui://{name}/app.html) */
   resourceUri?: string;
+  /**
+   * Hints about the app tool's behavior. An app that only shows data should
+   * set `readOnlyHint: true`.
+   */
+  annotations?: ToolAnnotations;
 }
 
 /**
@@ -108,6 +113,7 @@ export interface CreatedApp<
     handler: CreateAppConfig<TComponent, TInput>['handler'];
     url?: string;
     resourceUri?: string;
+    annotations?: ToolAnnotations;
   };
   /** The original config for type inference */
   readonly config: CreateAppConfig<TComponent, TInput>;
@@ -187,6 +193,7 @@ export function createApp<
       handler: config.handler,
       url: config.url,
       resourceUri: config.resourceUri,
+      annotations: config.annotations,
     },
     config,
   };

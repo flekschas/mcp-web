@@ -76,6 +76,13 @@ resourceUri?: string
 
 Resource URI for the app (defaults to ui://{name}/app.html)
 
+```ts
+annotations?: ToolAnnotations
+```
+
+Hints about the app tool's behavior. An app that only shows data should
+set `readOnlyHint: true`.
+
 ### `CreatedApp<TComponent, TInput>`
 
 *Interface* — `packages/app/src/create-app.ts`
@@ -104,6 +111,7 @@ definition: {
     handler: CreateAppConfig<TComponent, TInput>['handler'];
     url?: string;
     resourceUri?: string;
+    annotations?: ToolAnnotations;
   }
 ```
 

@@ -1,4 +1,4 @@
-import type { ToolDefinition } from '@mcp-web/types';
+import type { ToolAnnotations, ToolDefinition } from '@mcp-web/types';
 import type { z } from 'zod';
 
 /**
@@ -53,6 +53,10 @@ export abstract class BaseTool<
   abstract get outputSchema(): TOutput;
   /** Function that executes the tool logic. */
   abstract get handler(): (params: z.infer<TInput>) => z.infer<TOutput> | Promise<z.infer<TOutput>>;
+  /** Hints about the tool's behavior, such as `readOnlyHint`. */
+  get annotations(): ToolAnnotations | undefined {
+    return undefined;
+  }
 
   /**
    * Returns the tool definition for registration with MCPWeb.
@@ -64,7 +68,8 @@ export abstract class BaseTool<
       description: this.description,
       handler: this.handler,
       inputSchema: this.inputSchema,
-      outputSchema: this.outputSchema
+      outputSchema: this.outputSchema,
+      annotations: this.annotations,
     };
   }
 }

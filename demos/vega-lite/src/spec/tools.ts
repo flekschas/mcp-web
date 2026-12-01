@@ -50,6 +50,7 @@ mcp.addStateTools({
 
 mcp.addTool({
   name: 'get_render_status',
+  annotations: { readOnlyHint: true, openWorldHint: false },
   description: `Whether the current spec rendered, and the error from Vega-Lite if it did not. Waits up to ${RENDER_WAIT_MS / 1000} s while the chart is rendering. Check it after changing the spec.`,
   inputSchema: z.object({}),
   outputSchema: z.object({

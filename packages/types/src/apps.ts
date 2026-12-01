@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import { z } from 'zod';
+import { type ToolAnnotations, ToolAnnotationsSchema } from './tools.js';
 
 /**
  * MIME type for MCP App resources, per the ext-apps specification (SEP-1865).
@@ -49,6 +50,8 @@ export const AppDefinitionSchema = z.object({
   url: z.string().optional(),
   /** Resource URI for the app (defaults to ui://{name}/app.html) */
   resourceUri: z.string().optional(),
+  /** Hints about the app tool's behavior, such as `readOnlyHint`. */
+  annotations: ToolAnnotationsSchema.optional(),
 });
 
 /**
@@ -112,6 +115,8 @@ export interface AppDefinition {
   url?: string;
   /** Resource URI for the app (defaults to ui://{name}/app.html) */
   resourceUri?: string;
+  /** Hints about the app tool's behavior, such as `readOnlyHint`. */
+  annotations?: ToolAnnotations;
 }
 
 /**

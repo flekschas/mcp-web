@@ -1964,6 +1964,7 @@ export class MCPWeb {
       handler: toolHandler,
       inputSchema: app.inputSchema && toJSONSchema(app.inputSchema),
       outputSchema: app.propsSchema,
+      annotations: app.annotations,
       // Include _meta.ui in tool description (per ext-apps spec)
       // so the host knows this tool has a UI before calling it
       _meta: {
