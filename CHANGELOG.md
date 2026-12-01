@@ -6,12 +6,12 @@
 - feat: with `onBeforeChange`, results list the user's answers to yes-or-no questions and choices as `userAnswers`, and a change the hook rejects right after the user said no returns `{ success: false, reason }` instead of failing the call
 - fix: setters without `expand` no longer drop the note that the app stored a different value
 - feat: `annotations` option of `addApp()`, such as `readOnlyHint: true` for an app that only shows data
-- fix: generated `add_*` tools are marked non-destructive (`destructiveHint: false`), since they only add an item
+- fix: generated `add_*` tools are marked non-destructive (`destructiveHint: false`), since they only add an item, unless `onBeforeChange` is set
 
 `@mcp-web/tools`:
 
 - feat: `BaseTool` has an `annotations` getter that subclasses can override, and `definition` includes it
-- feat: `CodeTool` is marked destructive, since a program can call any of its tools, and its signature lookup tool read-only
+- feat: the signature lookup tool of `CodeTool` is marked read-only
 
 `@mcp-web/app`:
 

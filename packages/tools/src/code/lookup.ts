@@ -70,7 +70,7 @@ export class SignatureLookupTool extends BaseTool<
   }
 
   override get annotations(): ToolAnnotations {
-    return { readOnlyHint: true, openWorldHint: false };
+    return { readOnlyHint: true };
   }
 
   get handler(): (

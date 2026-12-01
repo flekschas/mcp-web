@@ -258,7 +258,7 @@ test('in an MCP App view, the host gets the tool annotations', async () => {
   const searchTodos = {
     name: 'search_todos',
     description: 'Search the todos',
-    annotations: { readOnlyHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: true, idempotentHint: true },
     handler: () => todos,
   };
   mcp.addTool(searchTodos);
@@ -287,9 +287,9 @@ test('in an MCP App view, the host gets the tool annotations', async () => {
     add_todos: { destructiveHint: false },
     set_todos: undefined,
     delete_todos: { destructiveHint: true },
-    search_todos: { readOnlyHint: true, openWorldHint: false },
-    code: { readOnlyHint: false, destructiveHint: true },
-    get_code_signature: { readOnlyHint: true, openWorldHint: false },
+    search_todos: { readOnlyHint: true, idempotentHint: true },
+    code: undefined,
+    get_code_signature: { readOnlyHint: true },
   });
   // App tools open views, so they reach the host through the bridge.
   expect(mcp.tools.get('show_stats')?.annotations).toEqual({

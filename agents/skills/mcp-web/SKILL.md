@@ -116,12 +116,15 @@ mcpWeb.addTool({
   description: 'Mark a todo as completed',
   handler: (input) => { /* ... */ },
   inputSchema: CompleteTodoSchema,
-  // Optional MCP hints: readOnlyHint, destructiveHint, idempotentHint, ...
-  // Mark tools that only read with readOnlyHint: true. Hosts such as Claude
-  // may offer "Always allow" only for read-only tools.
-  annotations: { destructiveHint: false, idempotentHint: true },
+  // Optional MCP hints. Completing a todo twice changes nothing more.
+  annotations: { idempotentHint: true },
 });
 ```
+
+Mark tools that only read with `annotations: { readOnlyHint: true }`. Hosts
+such as Claude may offer "Always allow" only for read-only tools. Set
+`destructiveHint: true` only on tools that delete, and `destructiveHint: false`
+on tools that only add.
 
 ## State Tools vs Action Tools
 

@@ -37,7 +37,7 @@ mcp.addStateTools({
 
 mcp.addTool({
   name: 'get_render_status',
-  annotations: { readOnlyHint: true, openWorldHint: false },
+  annotations: { readOnlyHint: true },
   description: `Whether Gosling compiled the current spec into a view ("rendered"), and the error if it did not. Drawing the view and loading its data happen after that, and their errors are not reported. Waits up to ${RENDER_WAIT_MS / 1000} s while the chart is rendering. Check it after changing the spec.`,
   inputSchema: z.object({}),
   outputSchema: z.object({

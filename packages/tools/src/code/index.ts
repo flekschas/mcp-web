@@ -1,9 +1,4 @@
-import type {
-  CodeMode,
-  Elicit,
-  ToolAnnotations,
-  ToolDefinitionZod,
-} from '@mcp-web/types';
+import type { CodeMode, Elicit, ToolDefinitionZod } from '@mcp-web/types';
 import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
 import { BaseTool } from '../base.js';
@@ -237,11 +232,6 @@ export class CodeTool extends BaseTool<
 
   get outputSchema(): typeof CodeOutputSchema {
     return CodeOutputSchema;
-  }
-
-  /** A program can call any of the tools, including ones that delete. */
-  override get annotations(): ToolAnnotations {
-    return { readOnlyHint: false, destructiveHint: true };
   }
 
   get handler(): (

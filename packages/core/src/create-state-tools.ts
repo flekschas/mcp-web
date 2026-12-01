@@ -233,7 +233,16 @@ export function createStateTools<T>(
       .filter((tool) => !tool.name.startsWith('get_'))
       .map((tool) => [
         tool,
-        wrap({ ...tool, description: tool.description + note }),
+        wrap({
+          ...tool,
+          description: tool.description + note,
+          // The hook can store any state instead, so no tool is known to only
+          // add.
+          annotations:
+            tool.annotations?.destructiveHint === false
+              ? undefined
+              : tool.annotations,
+        }),
       ]),
   );
   const toWrapped = (tool: ToolDefinitionZod) => wrapped.get(tool) ?? tool;

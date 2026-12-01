@@ -80,6 +80,18 @@ describe('createApp', () => {
     expect(app.definition.resourceUri).toBe('ui://custom/app');
   });
 
+  test('preserves annotations', () => {
+    const app = createApp({
+      name: 'read_only',
+      description: 'Read only',
+      component: MockEmptyComponent,
+      handler: () => ({}),
+      annotations: { readOnlyHint: true },
+    });
+
+    expect(app.definition.annotations).toEqual({ readOnlyHint: true });
+  });
+
   test('preserves inputSchema and propsSchema', () => {
     const InputSchema = z.object({ input: z.string() });
     const PropsSchema = z.object({ output: z.string() });
