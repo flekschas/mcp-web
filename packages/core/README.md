@@ -251,16 +251,21 @@ interface ToolDefinition {
 ```
 
 `annotations` are MCP's tool hints, such as `readOnlyHint: true` for a tool
-that changes nothing or `destructiveHint: true` for one that deletes or
-overwrites data. AI apps may use them to decide which calls need the user's
-confirmation. A missing hint means MCP's default, which assumes a tool may be
-destructive. Getters from `addStateTools()` are marked read-only.
+that changes nothing. AI apps may use them to decide which calls need the
+user's confirmation. Claude, for example, may offer "Always allow" only for
+tools marked read-only. A missing hint means MCP's default, so a tool without
+`destructiveHint` counts as one that may delete or overwrite data. `addApp()`
+takes `annotations` too.
 
 MCPWeb forwards two hints to WebMCP: `readOnlyHint`, and `consequentialHint`
 for `destructiveHint: true`. It does not set `consequentialHint` for a missing
 `destructiveHint`, since browsers may ask the user to confirm each call of a
-consequential tool. The generated `delete_*` tools of `addStateTools()` are
-marked destructive.
+consequential tool. So set `destructiveHint: true` only on tools that delete,
+and leave it out on tools that overwrite.
+
+The tools of `addStateTools()` follow this: getters are marked read-only,
+`delete_*` tools destructive, and `add_*` tools `destructiveHint: false`
+unless `onBeforeChange` is set, since it can store a different state.
 
 ### Asking the User
 

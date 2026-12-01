@@ -168,6 +168,7 @@ function generateArrayTools(
     tools.push({
       name: `add_${name}`,
       description: `Add a new item to ${description}`,
+      annotations: { destructiveHint: false },
       inputSchema: z.object({
         value: addInputSchema.describe('The item to add.'),
       }),
@@ -182,6 +183,7 @@ function generateArrayTools(
     tools.push({
       name: `add_${name}`,
       description: `Add a new item to ${description} at the specified index (default: end)`,
+      annotations: { destructiveHint: false },
       inputSchema: z.object({
         value: addInputSchema.describe('The item to add.'),
         index: z.number().int().min(0).optional().describe('The zero-based index at which to insert the item. If omitted, the item is added at the end.'),

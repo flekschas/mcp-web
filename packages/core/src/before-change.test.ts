@@ -399,6 +399,22 @@ describe('onBeforeChange', () => {
     expect(board.items).toEqual([]);
   });
 
+  test('tools that add are not marked non-destructive', () => {
+    const plain = { get: () => [], set: () => {}, schema: z.array(z.string()) };
+    const addTool = (onBeforeChange?: () => undefined) =>
+      createStateTools({
+        name: 'items',
+        description: 'Items',
+        expand: true,
+        onBeforeChange,
+        ...plain,
+      }).tools.find((tool) => tool.name === 'add_items');
+
+    expect(addTool()?.annotations).toEqual({ destructiveHint: false });
+    // The hook can store a state without some of the items.
+    expect(addTool(() => undefined)?.annotations).toBeUndefined();
+  });
+
   test('does not run for tools that change nothing', async () => {
     const { changes, call } = projectTools();
     await call('get_projects', {});

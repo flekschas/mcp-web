@@ -24,6 +24,7 @@ export const mcpWeb = new MCPWeb({
 
 export const getGameStateToolDefinition = mcpWeb.addTool({
   name: 'get_game_state',
+  annotations: { readOnlyHint: true },
   description: 'Get the current game state including board, turn, and move history. As wel as all valid moves for the current player',
   handler: () => {
     const { moveHistory, ...rest } = state.gameState;

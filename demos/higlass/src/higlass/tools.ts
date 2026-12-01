@@ -79,6 +79,7 @@ function getTracksAt(
 
 const getViewConfigTool = createTool({
   name: 'higlass_get_view_config',
+  annotations: { readOnlyHint: true },
   description:
     'Get the current HiGlass view config describing the layout, UI, and track visualizations',
   inputSchema: z.object({}),
@@ -92,6 +93,7 @@ const getViewConfigTool = createTool({
 
 const addViewTool = createTool({
   name: 'higlass_add_view',
+  annotations: { destructiveHint: false },
   description: 'Add a new view to the HiGlass visualization',
   inputSchema: z.object({
     view: viewSchema.describe('The view configuration to add'),
@@ -124,6 +126,7 @@ const addViewTool = createTool({
 
 const setViewTool = createTool({
   name: 'higlass_set_view',
+  annotations: { idempotentHint: true },
   description:
     'Update properties of an existing view (layout, initialXDomain, initialYDomain, etc.). Does NOT modify tracks — use add_track, set_track, or delete_track for that.',
   inputSchema: z.object({
@@ -177,6 +180,7 @@ const setViewTool = createTool({
 
 const deleteViewTool = createTool({
   name: 'higlass_delete_view',
+  annotations: { destructiveHint: true },
   description: 'Delete a view from the HiGlass visualization',
   inputSchema: z.object({
     index: z
@@ -205,6 +209,7 @@ const deleteViewTool = createTool({
 
 const addTrackTool = createTool({
   name: 'higlass_add_track',
+  annotations: { destructiveHint: false },
   description: 'Add a track to a view at the specified position',
   inputSchema: z.object({
     viewIndex: z.number().int().min(0).describe('Zero-based index of the view'),
@@ -252,6 +257,7 @@ const addTrackTool = createTool({
 
 const setTrackTool = createTool({
   name: 'higlass_set_track',
+  annotations: { idempotentHint: true },
   description: 'Update a track in a view (partial update with deep merge)',
   inputSchema: z.object({
     viewIndex: z.number().int().min(0).describe('Zero-based index of the view'),
@@ -303,6 +309,7 @@ const setTrackTool = createTool({
 
 const deleteTrackTool = createTool({
   name: 'higlass_delete_track',
+  annotations: { destructiveHint: true },
   description: 'Delete a track from a view',
   inputSchema: z.object({
     viewIndex: z.number().int().min(0).describe('Zero-based index of the view'),
@@ -407,6 +414,7 @@ const syncViewsTool = createTool({
 
 const unsyncViewsTool = createTool({
   name: 'higlass_unsync_views',
+  annotations: { idempotentHint: true },
   description:
     'Remove synchronization between views. Can unsync specific views or all views for a lock type.',
   inputSchema: z.object({
@@ -492,6 +500,7 @@ const unsyncViewsTool = createTool({
 
 const tilesetSearchTool = createTool({
   name: 'higlass_tileset_search',
+  annotations: { readOnlyHint: true, openWorldHint: true },
   description:
     'Search for tilesets by name or description. Returns a list of all matching tilesets that can be visualized with HiGlass',
   inputSchema: higlassTilesetSearchSchema,
@@ -530,6 +539,7 @@ const tilesetSearchTool = createTool({
 
 const geneSearchTool = createTool({
   name: 'higlass_gene_search',
+  annotations: { readOnlyHint: true, openWorldHint: true },
   description:
     'Gene search function by view that returns a list of genes and their locations. To show a gene in HiGlass, set `intialXDomain` (and/or `initialYDomain`) to `[absoluteStart, absoluteEnd]`.',
   inputSchema: higlassGeneSearchSchema,

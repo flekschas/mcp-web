@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
+import { CodeTool, FunctionExecutor } from '@mcp-web/tools/code';
 import { AppBridge } from '@modelcontextprotocol/ext-apps/app-bridge';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import {
@@ -230,6 +231,71 @@ test('in an MCP App view, tools are offered to the host as app tools', async () 
   mcp.disconnect();
   expect(mcp.isMCPApp).toBe(true);
   expect(mcp.connected).toBe(false);
+});
+
+test('in an MCP App view, the host gets the tool annotations', async () => {
+  const hostTransport = enterFrame({ hostAnswers: true });
+  stubWebSocket();
+  const { host } = await connectHost(hostTransport);
+
+  const mcp = new MCPWeb({
+    name: 'Todo',
+    description: 'Todos',
+    mcpApp: true,
+    autoConnect: false,
+  });
+  let todos: string[] = [];
+  mcp.addStateTools({
+    name: 'todos',
+    description: 'The todo list',
+    schema: z.array(z.string()),
+    get: () => todos,
+    set: (value) => {
+      todos = value;
+    },
+    expand: true,
+  });
+  const searchTodos = {
+    name: 'search_todos',
+    description: 'Search the todos',
+    annotations: { readOnlyHint: true, idempotentHint: true },
+    handler: () => todos,
+  };
+  mcp.addTool(searchTodos);
+  mcp.addCodeTool(
+    new CodeTool({
+      tools: [searchTodos],
+      executor: new FunctionExecutor(),
+      signatures: 'lookup',
+    }),
+  );
+  mcp.addApp({
+    name: 'show_stats',
+    description: 'Show statistics',
+    component: () => null,
+    handler: () => ({}),
+    annotations: { readOnlyHint: true },
+  });
+  expect(await mcp.connect()).toBe(true);
+
+  const { tools } = await host.listTools({});
+  const annotations = Object.fromEntries(
+    tools.map((tool) => [tool.name, tool.annotations]),
+  );
+  expect(annotations).toEqual({
+    get_todos: { readOnlyHint: true },
+    add_todos: { destructiveHint: false },
+    set_todos: undefined,
+    delete_todos: { destructiveHint: true },
+    search_todos: { readOnlyHint: true, idempotentHint: true },
+    code: undefined,
+    get_code_signature: { readOnlyHint: true },
+  });
+  // App tools open views, so they reach the host through the bridge.
+  expect(mcp.tools.get('show_stats')?.annotations).toEqual({
+    readOnlyHint: true,
+  });
+  mcp.disconnect();
 });
 
 test('in an MCP App view, a tool with an output schema returns structured content', async () => {
