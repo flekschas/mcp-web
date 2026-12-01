@@ -251,11 +251,11 @@ interface ToolDefinition {
 ```
 
 `annotations` are MCP's tool hints, such as `readOnlyHint: true` for a tool
-that changes nothing or `destructiveHint: true` for one that deletes or
-overwrites data. AI apps may use them to decide which calls need the user's
-confirmation. Claude, for example, may offer "Always allow" only for tools
-marked read-only. A missing hint means MCP's default, which assumes a tool may
-be destructive. `addApp()` takes `annotations` too.
+that changes nothing. AI apps may use them to decide which calls need the
+user's confirmation. Claude, for example, may offer "Always allow" only for
+tools marked read-only. A missing hint means MCP's default, so a tool without
+`destructiveHint` counts as one that may delete or overwrite data. `addApp()`
+takes `annotations` too.
 
 MCPWeb forwards two hints to WebMCP: `readOnlyHint`, and `consequentialHint`
 for `destructiveHint: true`. It does not set `consequentialHint` for a missing
