@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { ToolDefinitionZod } from '@mcp-web/types';
 import { z } from 'zod';
+import { IframeExecutor } from './iframe-executor.js';
 import { CodeTool } from './index.js';
 import type { PatchOp } from './patch.js';
 
@@ -15,7 +16,8 @@ const TOOLS: ToolDefinitionZod[] = [
 ];
 
 /**
- * Stands in for the sandboxed iframe, which cannot run under bun test.
+ * Stands in for the sandboxed iframe, which cannot run under bun test. Code
+ * tools here name `IframeExecutor`, since it isn't the default under Bun.
  *
  * The message plumbing is faithful — the tool sees a `ready` signal, posts
  * `execute` to `contentWindow`, and gets an `execution_result` back on a
@@ -162,7 +164,11 @@ afterEach(() => {
 });
 
 function createTool(patchEnabled: boolean): CodeTool {
-  return new CodeTool({ tools: TOOLS, patch: { enabled: patchEnabled } });
+  return new CodeTool({
+    executor: new IframeExecutor(),
+    tools: TOOLS,
+    patch: { enabled: patchEnabled },
+  });
 }
 
 /** Runs the tool the way the MCP layer would. */
@@ -238,6 +244,7 @@ describe('CodeTool — description', () => {
 
   test('an explicit description overrides both', () => {
     const tool = new CodeTool({
+      executor: new IframeExecutor(),
       tools: TOOLS,
       description: 'custom',
       patch: { enabled: true },
@@ -490,6 +497,7 @@ describe('CodeTool — patching across attempts', () => {
     sandbox.onExecute = () => null; // the sandbox never answers
 
     const tool = new CodeTool({
+      executor: new IframeExecutor(),
       tools: TOOLS,
       timeout: 5,
       patch: { enabled: true },
@@ -515,6 +523,7 @@ describe('CodeTool — patching across attempts', () => {
     };
 
     const tool = new CodeTool({
+      executor: new IframeExecutor(),
       tools: TOOLS,
       timeout: 5,
       patch: { enabled: true },
@@ -531,7 +540,11 @@ describe('CodeTool — runaway executions', () => {
     sandbox = installSandbox();
     sandbox.onExecute = () => null;
 
-    const tool = new CodeTool({ tools: TOOLS, timeout: 5 });
+    const tool = new CodeTool({
+      executor: new IframeExecutor(),
+      tools: TOOLS,
+      timeout: 5,
+    });
 
     const { error } = await run(tool, 'while (true) {}');
     expect(error).toContain('timed out');
@@ -557,6 +570,7 @@ describe('CodeTool — runaway executions', () => {
     let applied = 0;
 
     const tool = new CodeTool({
+      executor: new IframeExecutor(),
       tools: [
         {
           ...TOOLS[0],
@@ -603,6 +617,7 @@ describe('CodeTool — runaway executions', () => {
     sandbox = installSandbox();
 
     const tool = new CodeTool({
+      executor: new IframeExecutor(),
       tools: [{ ...TOOLS[0], handler: () => new Promise(() => {}) }],
       timeout: 20,
     });
@@ -630,6 +645,7 @@ describe('CodeTool — runaway executions', () => {
 
     let applied = 0;
     const tool = new CodeTool({
+      executor: new IframeExecutor(),
       tools: [
         { ...TOOLS[0], handler: async () => ({ id: String(++applied) }) },
       ],
@@ -649,6 +665,7 @@ describe('CodeTool — runaway executions', () => {
 
     let applied = 0;
     const tool = new CodeTool({
+      executor: new IframeExecutor(),
       tools: [
         { ...TOOLS[0], handler: async () => ({ id: String(++applied) }) },
       ],
@@ -670,6 +687,7 @@ describe('CodeTool — runaway executions', () => {
 
     let applied = 0;
     const tool = new CodeTool({
+      executor: new IframeExecutor(),
       tools: [
         { ...TOOLS[0], handler: async () => ({ id: String(++applied) }) },
       ],
@@ -690,6 +708,7 @@ describe('CodeTool — runaway executions', () => {
 
     let applied = 0;
     const tool = new CodeTool({
+      executor: new IframeExecutor(),
       tools: [
         { ...TOOLS[0], handler: async () => ({ id: String(++applied) }) },
       ],

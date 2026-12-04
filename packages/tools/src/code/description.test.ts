@@ -47,10 +47,8 @@ function getTypeScriptErrors(code: string): string[] {
     name === fileName
       ? ts.createSourceFile(name, code, ts.ScriptTarget.ES2020, true)
       : realGetSourceFile(name, languageVersionOrOptions, onError, create);
-  host.fileExists = (name) =>
-    name === fileName || ts.sys.fileExists(name);
-  host.readFile = (name) =>
-    name === fileName ? code : ts.sys.readFile(name);
+  host.fileExists = (name) => name === fileName || ts.sys.fileExists(name);
+  host.readFile = (name) => (name === fileName ? code : ts.sys.readFile(name));
 
   const program = ts.createProgram([fileName], options, host);
   return [
@@ -83,9 +81,7 @@ describe('generateCodeToolDescription', () => {
         name: 'get_todos',
         description: 'Get all todos',
         handler: () => [],
-        outputSchema: z.array(
-          z.object({ id: z.string(), value: z.string() }),
-        ),
+        outputSchema: z.array(z.object({ id: z.string(), value: z.string() })),
       },
     ];
 
@@ -168,7 +164,9 @@ describe('generateCodeToolDescription', () => {
 
     const description = generateCodeToolDescription(tools);
 
-    expect(description).toMatch(/todos: \{[^()]*projectId: string \| null \}\[\]/);
+    expect(description).toMatch(
+      /todos: \{[^()]*projectId: string \| null \}\[\]/,
+    );
   });
 
   test('keeps the value type of records', () => {
@@ -298,6 +296,19 @@ describe('generateCodeToolDescription', () => {
     expect(description).toContain('plain JavaScript');
   });
 
+  test('ends with the documentation', () => {
+    const tools = [
+      { name: 'noop', description: 'No-op', handler: () => undefined },
+    ];
+
+    const description = generateCodeToolDescription(tools, {
+      hints: 'A hint.',
+      documentation: '# Schema index',
+    });
+
+    expect(description.endsWith('A hint.\n\n---\n\n# Schema index')).toBe(true);
+  });
+
   test('extracts complex types into named aliases', () => {
     const tools = [
       {
@@ -393,9 +404,7 @@ describe('TypeScript validity of generated code', () => {
         name: 'get_items',
         description: 'Get all items',
         handler: () => [],
-        outputSchema: z.array(
-          z.object({ id: z.string(), value: z.string() }),
-        ),
+        outputSchema: z.array(z.object({ id: z.string(), value: z.string() })),
       },
     ]);
   });
@@ -410,9 +419,7 @@ describe('TypeScript validity of generated code', () => {
           query: z.string(),
           limit: z.number().optional(),
         }),
-        outputSchema: z.array(
-          z.object({ id: z.string(), score: z.number() }),
-        ),
+        outputSchema: z.array(z.object({ id: z.string(), score: z.number() })),
       },
     ]);
   });
@@ -502,9 +509,7 @@ describe('TypeScript validity of generated code', () => {
         description: 'Add multiple items',
         handler: () => ({ count: 0 }),
         inputSchema: z.object({
-          items: z.array(
-            z.object({ name: z.string(), value: z.number() }),
-          ),
+          items: z.array(z.object({ name: z.string(), value: z.number() })),
         }),
       },
     ]);
@@ -545,9 +550,7 @@ describe('JSDoc generation', () => {
     ]);
     const tsBlock = extractTypeScriptBlock(desc);
 
-    expect(tsBlock).toContain(
-      '@param params.query - The search query string',
-    );
+    expect(tsBlock).toContain('@param params.query - The search query string');
     expect(tsBlock).toContain(
       '@param params.limit - Maximum number of results',
     );

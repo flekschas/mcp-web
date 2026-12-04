@@ -1,14 +1,45 @@
 // Export query-related types
 
-export { QueryResponse } from './query.js';
-// Export schema helper functions for expanded tools
-export { id, system } from './zod-schema-to-tools/index.js';
-export { zodSchemasToTools } from './zod-schemas-to-tools.js';
-export type { ZodSchemasToToolsOptions } from './zod-schemas-to-tools.js';
+export type {
+  AppDefinition,
+  CodeMode,
+  CodeToolLike,
+  CreatedApp,
+  Elicit,
+  ElicitationHandler,
+  ElicitationRequest,
+  ElicitationResult,
+  ElicitField,
+  ElicitSchema,
+  ToolHandlerContext,
+  ToolRegistrationError,
+} from '@mcp-web/types';
+// Re-export app-related types from @mcp-web/types for convenience
+export { isCreatedApp } from '@mcp-web/types';
+export type { OnBeforeChange, StateChange } from './before-change.js';
+export type {
+  CreatedStateTools,
+  CreatedStateToolsBasic,
+  CreatedStateToolsExpanded,
+  CreateStateToolsConfig,
+} from './create-state-tools.js';
+export { createStateTools, isCreatedStateTools } from './create-state-tools.js';
+export type {
+  CreatedTool,
+  CreateToolConfig,
+  ToolHandler,
+} from './create-tool.js';
+// Export tool creation functions (Jotai-style pattern)
+export { createTool, isCreatedTool } from './create-tool.js';
+export type { GroupedState, StateTriple, StateTriples } from './group-state.js';
 // Export state grouping helper
 export { groupState } from './group-state.js';
-export type { StateTriple, StateTriples, GroupedState } from './group-state.js';
-export type { CodeMode, CodeToolLike } from '@mcp-web/types';
+export { QueryResponse } from './query.js';
+export type { SchemaIndexOptions, SchemaIndexRole } from './schema-index.js';
+export {
+  createSchemaIndex,
+  VISUALIZATION_SCHEMA_ROLES,
+} from './schema-index.js';
 export type {
   ContextItem,
   EphemeralContext,
@@ -21,34 +52,7 @@ export type {
 } from './types.js';
 export * from './utils.js';
 export { MCPWeb } from './web.js';
-
-// Export tool creation functions (Jotai-style pattern)
-export { createTool, isCreatedTool } from './create-tool.js';
-export type {
-  CreateToolConfig,
-  CreatedTool,
-  ToolHandler,
-} from './create-tool.js';
-export { createStateTools, isCreatedStateTools } from './create-state-tools.js';
-export type {
-  CreateStateToolsConfig,
-  CreatedStateTools,
-  CreatedStateToolsBasic,
-  CreatedStateToolsExpanded,
-} from './create-state-tools.js';
-export type { OnBeforeChange, StateChange } from './before-change.js';
-
-// Re-export app-related types from @mcp-web/types for convenience
-export { isCreatedApp } from '@mcp-web/types';
-export type {
-  AppDefinition,
-  CreatedApp,
-  Elicit,
-  ElicitationHandler,
-  ElicitationRequest,
-  ElicitationResult,
-  ElicitField,
-  ElicitSchema,
-  ToolHandlerContext,
-  ToolRegistrationError,
-} from '@mcp-web/types';
+// Export schema helper functions for expanded tools
+export { id, system } from './zod-schema-to-tools/index.js';
+export type { ZodSchemasToToolsOptions } from './zod-schemas-to-tools.js';
+export { zodSchemasToTools } from './zod-schemas-to-tools.js';

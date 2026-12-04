@@ -209,6 +209,31 @@ const [getGameState, setters, cleanup] = mcp.addStateTools({
 // setters is an array of ToolDefinition[]
 ```
 
+### Pattern 6b: Describe a Large Schema with an Index
+
+For a state in a large format AI already knows, such as a Vega-Lite spec,
+describe the format's official JSON Schema with a compact index instead of in
+full:
+
+```typescript
+import { createSchemaIndex, VISUALIZATION_SCHEMA_ROLES } from '@mcp-web/core';
+import vegaLiteSchema from 'vega-lite/vega-lite-schema.json';
+
+mcp.addStateTools({
+  name: 'spec',
+  description: 'The Vega-Lite spec',
+  schema: SpecSchema,
+  get: () => store.spec,
+  set: (value) => { store.spec = value; },
+  schemaIndex: createSchemaIndex(vegaLiteSchema, {
+    roles: VISUALIZATION_SCHEMA_ROLES,
+  }),
+});
+
+// set_spec({ value: { ... } }) takes any object, has the index in its
+// description, and validates the value against SpecSchema.
+```
+
 ### Pattern 7: Sentinel Values for Computed Defaults
 
 When `null` could mean multiple things:

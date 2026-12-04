@@ -1,11 +1,19 @@
-import type { DecomposedSchema, SplitPlan } from '@mcp-web/decompose-zod-schema';
-import { decomposeSchema, getSchemaAtDeepPath } from '@mcp-web/decompose-zod-schema';
+import type {
+  DecomposedSchema,
+  SplitPlan,
+} from '@mcp-web/decompose-zod-schema';
+import {
+  decomposeSchema,
+  getSchemaAtDeepPath,
+} from '@mcp-web/decompose-zod-schema';
 import type { CodeMode, ToolDefinitionZod } from '@mcp-web/types';
 import { ZodObject, type ZodType, z } from 'zod';
-import { generateBasicStateTools } from './zod-schema-to-tools/index.js';
-import { generateToolsForSchema } from './zod-schema-to-tools/index.js';
 import { beforeChange, type OnBeforeChange } from './before-change.js';
 import { createMutex } from './serialize.js';
+import {
+  generateBasicStateTools,
+  generateToolsForSchema,
+} from './zod-schema-to-tools/index.js';
 import { assertNoTransforms } from './zod-schema-to-tools/utils.js';
 
 const ASKS_USER =
@@ -37,9 +45,33 @@ export interface CreateStateToolsConfig<T> {
   /** When true, generates expanded tools for arrays and records. */
   expand?: boolean;
   /**
+   * A compact index of the schema from `createSchemaIndex`, which describes
+   * the schema to AI instead of the whole schema. This saves many tokens for a
+   * large schema such as a visualization grammar. The tools' schemas then
+   * leave out `schema`, but values are still checked against it.
+   *
+   * Index the format's official JSON Schema, which `schema` checks values
+   * against. An index of `z.toJSONSchema(schema)` works too, but AI doesn't
+   * know an app's own schema, and that use is untested.
+   *
+   * The setter's `value` is typed only as an object or an array when `schema`
+   * takes nothing else, and not at all otherwise.
+   *
+   * Only for a whole state, without `expand` or `schemaSplit`. In code mode,
+   * the index is in the code tool's description.
+   *
+   * @example
+   * ```typescript
+   * schemaIndex: createSchemaIndex(vegaLiteSchema, {
+   *   roles: VISUALIZATION_SCHEMA_ROLES,
+   * }),
+   * ```
+   */
+  schemaIndex?: string;
+  /**
    * Offers the generated tools through one code tool, so AI can combine them
    * in a program. The getter is also registered on its own. Create it with
-   * `createCodeMode` from `@mcp-web/tools/code`.
+   * `createCodeMode` from `@mcp-web/core/code`.
    *
    * A failed program's changes to this state are undone by restoring a
    * snapshot, so `get` must return a value `structuredClone` can copy.
@@ -129,28 +161,36 @@ export interface CreatedStateToolsExpanded<T> {
 }
 
 /** Union type for created state tools. */
-export type CreatedStateTools<T> = CreatedStateToolsBasic<T> | CreatedStateToolsExpanded<T>;
+export type CreatedStateTools<T> =
+  | CreatedStateToolsBasic<T>
+  | CreatedStateToolsExpanded<T>;
 
 // Overload: No schemaSplit, no expand → single setter
-export function createStateTools<T>(config: CreateStateToolsConfig<T> & {
-  schemaSplit?: undefined;
-  expand?: false;
-  codeMode?: undefined;
-}): CreatedStateToolsBasic<T> & { readonly codeMode: false };
+export function createStateTools<T>(
+  config: CreateStateToolsConfig<T> & {
+    schemaSplit?: undefined;
+    expand?: false;
+    codeMode?: undefined;
+  },
+): CreatedStateToolsBasic<T> & { readonly codeMode: false };
 
 // Overload: With schemaSplit → array of setters
-export function createStateTools<T>(config: CreateStateToolsConfig<T> & {
-  schemaSplit: SplitPlan;
-  expand?: boolean;
-  codeMode?: undefined;
-}): CreatedStateToolsExpanded<T> & { readonly codeMode: false };
+export function createStateTools<T>(
+  config: CreateStateToolsConfig<T> & {
+    schemaSplit: SplitPlan;
+    expand?: boolean;
+    codeMode?: undefined;
+  },
+): CreatedStateToolsExpanded<T> & { readonly codeMode: false };
 
 // Overload: With expand → array of setters
-export function createStateTools<T>(config: CreateStateToolsConfig<T> & {
-  schemaSplit?: SplitPlan;
-  expand: true;
-  codeMode?: undefined;
-}): CreatedStateToolsExpanded<T> & { readonly codeMode: false };
+export function createStateTools<T>(
+  config: CreateStateToolsConfig<T> & {
+    schemaSplit?: SplitPlan;
+    expand: true;
+    codeMode?: undefined;
+  },
+): CreatedStateToolsExpanded<T> & { readonly codeMode: false };
 
 // Overload: With codeMode → tools for a code tool
 export function createStateTools<T>(
@@ -164,23 +204,23 @@ export function createStateTools<T>(
 
 /**
  * Creates state tool definitions without registering them.
- * 
+ *
  * This follows the Jotai pattern of creating atoms outside React components.
  * State tools can be defined at module scope and registered when needed.
- * 
+ *
  * @example Basic state tools (module-level definition)
  * ```typescript
  * // tools.ts
  * import { createStateTools } from '@mcp-web/core';
  * import { z } from 'zod';
  * import { store, todosAtom } from './states';
- * 
+ *
  * const TodoSchema = z.object({
  *   id: z.string(),
  *   title: z.string(),
  *   completed: z.boolean(),
  * });
- * 
+ *
  * export const todoTools = createStateTools({
  *   name: 'todos',
  *   description: 'Todo list',
@@ -190,19 +230,19 @@ export function createStateTools<T>(
  *   expand: true, // Generates get_todos, add_todos, set_todos, delete_todos
  * });
  * ```
- * 
+ *
  * @example Registration options
  * ```typescript
  * // Option 1: Direct registration
  * mcpWeb.addStateTools(todoTools);
- * 
+ *
  * // Option 2: React hook (auto cleanup on unmount)
  * function App() {
  *   useTools(todoTools);
  *   return <div>...</div>;
  * }
  * ```
- * 
+ *
  * @example With schema decomposition
  * ```typescript
  * export const settingsTools = createStateTools({
@@ -216,10 +256,18 @@ export function createStateTools<T>(
  * ```
  */
 export function createStateTools<T>(
-  input: CreateStateToolsConfig<T>
+  input: CreateStateToolsConfig<T>,
 ): CreatedStateTools<T> {
   const config = Object.freeze({ ...input });
   assertNoTransforms(config.schema, config.name);
+  if (
+    config.schemaIndex !== undefined &&
+    (config.expand || config.schemaSplit)
+  ) {
+    throw new Error(
+      `${config.name}: schemaIndex describes a whole state, so it can't be combined with expand or schemaSplit.`,
+    );
+  }
   const { onBeforeChange } = config;
   if (!onBeforeChange) return generateStateTools(config, config.set);
 
@@ -330,9 +378,7 @@ function generateStateTools<T>(
                 .number()
                 .int()
                 .min(0)
-                .describe(
-                  `Zero-based index in the ${parent.key} array`,
-                );
+                .describe(`Zero-based index in the ${parent.key} array`);
             } else if (parent.collectionType === 'record') {
               parentIndexFields[`${parent.key}Key`] = z
                 .string()
@@ -515,6 +561,9 @@ function generateStateTools<T>(
       get,
       set,
       schema: schema as z.ZodType<T>,
+      schemaIndex: config.schemaIndex,
+      // A code tool has the index in its own description.
+      describeWithIndex: !config.codeMode,
     });
 
     allTools.push(basicResult.getter, ...basicResult.setters);
@@ -534,7 +583,9 @@ function generateStateTools<T>(
 /**
  * Type guard to check if a value is CreatedStateTools.
  */
-export function isCreatedStateTools(value: unknown): value is CreatedStateTools<unknown> {
+export function isCreatedStateTools(
+  value: unknown,
+): value is CreatedStateTools<unknown> {
   return (
     typeof value === 'object' &&
     value !== null &&

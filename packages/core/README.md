@@ -54,43 +54,36 @@ mcp.addTool({
 
 ## Built-in Tools
 
+These tools come from `@mcp-web/tools`.
+
 ### Screenshot Tool
 Capture screenshots of your web page or specific elements:
 
 ```typescript
-import { ScreenshotTool } from '@mcp-web/core/tools/screenshot';
+import { ScreenshotTool } from '@mcp-web/tools/screenshot';
 
-// Dynamic screenshots (with input)
 mcp.addTool(new ScreenshotTool({
   name: 'screenshot',
-  description: 'Take a screenshot of any element',
+  description: 'Take a screenshot of the page or of one element',
 }));
-
-// Static screenshots (no input required)
-mcp.addTool(new ScreenshotTool({
-  name: 'screenshot-chart',
-  description: 'Take a screenshot of the chart',
-  elementSelector: '#chart-container'
-}));
+// AI passes a CSS selector to capture one element:
+// screenshot({ elementSelector: '#chart-container' })
 ```
 
 ### DOM Query Tool
 Query and inspect DOM elements:
 
 ```typescript
-import { DOMQueryTool } from '@mcp-web/core/tools/dom';
+import { DOMQueryTool } from '@mcp-web/tools/dom';
 
-mcp.addTool(new DOMQueryTool({
-  name: 'query-elements',
-  description: 'Find and inspect DOM elements'
-}));
+mcp.addTool(new DOMQueryTool()); // Adds the `dom-query` tool
 ```
 
 ### Python Code Execution Tool
 Execute Python code with your application's context:
 
 ```typescript
-import { PythonTool } from '@mcp-web/core/tools/python';
+import { PythonTool } from '@mcp-web/tools/python';
 
 mcp.addTool(new PythonTool(() => {
   // Return data to be available in Python
@@ -101,61 +94,53 @@ mcp.addTool(new PythonTool(() => {
 }));
 ```
 
-## Integrations
+## State Tools
 
-### Jotai State Management
-
-Automatically create tools for reading and updating Jotai atoms:
+Expose app state with a getter and a setter that validate against a Zod
+schema:
 
 ```typescript
-import { addAtomTool } from '@mcp-web/core/integrations/jotai';
-import { atom } from 'jotai';
-import { z } from 'zod';
+import { getDefaultStore } from 'jotai';
 
-const userAtom = atom({
-  name: 'John Doe',
-  email: 'john@example.com',
-  preferences: {
-    theme: 'dark',
-    language: 'en'
-  }
-});
+const store = getDefaultStore();
 
-const userSchema = z.object({
-  name: z.string(),
-  email: z.string().email(),
-  preferences: z.object({
-    theme: z.enum(['light', 'dark']),
-    language: z.string()
-  })
-});
-
-// Creates tools: get-user, set-user
-addAtomTool({
-  mcp,
-  atom: userAtom,
+mcp.addStateTools({
   name: 'user',
   description: 'User profile and preferences',
-  inputSchema: userSchema
+  get: () => store.get(userAtom),
+  set: (value) => store.set(userAtom, value),
+  schema: UserSchema,
+});
+// Creates: get_user, set_user
+```
+
+For large states, offer the tools through a code tool, so AI changes the
+state with a short program:
+
+```typescript
+import { createCodeMode } from '@mcp-web/core/code';
+
+mcp.addStateTools({ /* ... */ codeMode: createCodeMode() });
+```
+
+For a large format AI already knows, such as a chart grammar, describe its
+official JSON Schema with a compact index instead of in full:
+
+```typescript
+import { createSchemaIndex, VISUALIZATION_SCHEMA_ROLES } from '@mcp-web/core';
+import vegaLiteSchema from 'vega-lite/vega-lite-schema.json';
+
+mcp.addStateTools({
+  /* ... */
+  schemaIndex: createSchemaIndex(vegaLiteSchema, {
+    roles: VISUALIZATION_SCHEMA_ROLES,
+  }),
 });
 ```
 
-#### Advanced: Schema Decomposition
-
-For complex state objects, automatically split tools by property:
-
-```typescript
-addAtomTool({
-  mcp,
-  atom: userAtom,
-  name: 'user',
-  description: 'User profile and preferences',
-  inputSchema: userSchema,
-  // Split into separate tools for each top-level property
-  inputSchemaSplit: ['name', 'email', 'preferences']
-});
-// Creates: get-user, set-user-name, set-user-email, set-user-preferences
-```
+`createStateTools()` takes the same options and creates the tools without
+adding them, for example at module scope. With React, add them with `useMCPTools()`
+from `@mcp-web/react`.
 
 ## Configuration
 

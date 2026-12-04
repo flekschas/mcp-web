@@ -2082,7 +2082,7 @@ export class MCPWeb {
    * });
    *
    * // With code mode (returns the getter and the code tool)
-   * import { createCodeMode } from '@mcp-web/tools/code';
+   * import { createCodeMode } from '@mcp-web/core/code';
    *
    * const [getApp, code, cleanup] = mcp.addStateTools({
    *   name: 'app',
@@ -2147,7 +2147,7 @@ export class MCPWeb {
     const created: CreatedStateTools<T> = isCreatedStateTools(optionsOrCreated)
       ? (optionsOrCreated as CreatedStateTools<T>)
       : createStateTools(optionsOrCreated as CreateStateToolsConfig<T>);
-    const { codeMode, get, name, set } = created.config;
+    const { codeMode, get, name, set, schemaIndex } = created.config;
 
     // In code mode the code tool offers all the state tools. The getter is
     // also registered on its own, so reading the state needs no program.
@@ -2163,6 +2163,7 @@ export class MCPWeb {
         tools: created.tools,
         get,
         set,
+        schemaIndex,
       });
       const removeTools = this.#addCodeToolGroup(code, [created.getter]);
       const removeState = this.#addStateGetter(name, get);

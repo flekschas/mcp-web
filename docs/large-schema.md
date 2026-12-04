@@ -6,6 +6,93 @@ AI to stay focused and understand what exactly it needs to be changed to
 fulfill a prompt. Moreover, large schemas can be inefficient in terms of the
 input and output tokens.
 
+There are two ways to help. A **schema index** describes a large schema in a
+few kilobytes, while AI still writes the whole state. **Schema splitting**
+creates focused setters for parts of the state.
+
+## Schema Index
+
+Some schemas are large because the format is rich, like the JSON Schema of a
+chart grammar such as Vega-Lite, which takes hundreds of thousands of tokens to
+describe in full. AI often knows such a format well. What it needs is a
+reminder of which properties exist and what a few of them look like. A schema
+index of the format's official JSON Schema gives it that in about 8 KB:
+
+```typescript{1-2,10-12}
+import { createSchemaIndex, VISUALIZATION_SCHEMA_ROLES } from '@mcp-web/core';
+import vegaLiteSchema from 'vega-lite/vega-lite-schema.json';
+
+mcp.addStateTools({
+  name: 'spec',
+  description: 'The Vega-Lite spec of the chart',
+  get: () => store.spec,
+  set: (value) => { store.spec = value; },
+  schema: SpecSchema,
+  schemaIndex: createSchemaIndex(vegaLiteSchema, {
+    roles: VISUALIZATION_SCHEMA_ROLES,
+  }),
+});
+```
+
+The setter, `set_spec`, then takes any object as `value` and has the index in
+its description instead of the schema. It still validates the new spec against
+`schema` and returns the errors, so AI can fix them. The getter has no output
+schema, since that would describe the whole schema again, but its result is
+still checked against `schema`.
+
+The index lists every property name of the schema once, marking with `*` the
+names that are required somewhere. Then it gives the types of properties
+declared with the same schema everywhere, as many as fit:
+
+````markdown
+## Property names
+
+C: bandPosition, condition*, empty, expr*, header, param*, test*
+D: delimiter*, feature, mesh, normalizedNumberFormat, ...
+...
+
+## Property types
+
+### Config.axisTemporal
+```typescript
+AxisConfig
+```
+Config for temporal axes.
+````
+
+- `roles` groups the names by the role of the schema definitions that declare
+  them, marked by a letter. `VISUALIZATION_SCHEMA_ROLES` has the roles we used
+  for chart grammars. For other schemas, pass your own roles or leave them
+  out for one alphabetical list.
+- `maxBytes` sets the size, 8 KiB by default. The names are always all
+  listed, even beyond it.
+
+Index the official JSON Schema, even if `schema` only checks values against
+it. `createSchemaIndex` returns a string, so if your app doesn't otherwise need
+the JSON Schema at runtime, build the index at build time and leave the schema
+out of your bundle.
+
+We haven't tested an index of an app's own schema, such as
+`createSchemaIndex(z.toJSONSchema(AppSchema))`. AI doesn't know such a schema,
+and for formats it knows little, the index helped least.
+
+With [code mode](/tools/code), the index is in the description of the code
+tool instead of the setter.
+
+::: tip What We Measured
+We compared interfaces for generating charts in Gosling and GenomeSpy with
+several models. With the index this one is based on instead of the full
+schema, whole specs sent as JSON scored about the same or better, with far
+fewer tokens. With code mode, the index scored the same or worse than the full
+schema, so prefer JSON here. For GenomeSpy, the grammar models knew least,
+[hints](/tools/code#adding-hints) learned from past errors helped more than
+the index. That index listed the same names, but its types differed, and
+Vega-Lite was measured with an earlier version. No model has seen this index
+yet.
+:::
+
+## Schema Splitting
+
 **Schema splitting** solves this by creating focused setter tools that target
 specific parts of your state while maintaining a single getter for the complete
 state.

@@ -44,6 +44,11 @@ export interface CodeToolOptions {
    */
   signatures?: 'inline' | 'lookup';
   /**
+   * Reference text added to the end of the description, such as a schema
+   * index from `createSchemaIndex` in `@mcp-web/core`.
+   */
+  documentation?: string;
+  /**
    * Advice for mistakes models are known to make with these tools.
    *
    * `description` is added to the tool description. `onError` is offered each
@@ -66,10 +71,13 @@ export interface CodeToolOptions {
    */
   patch?: { enabled: boolean };
   /**
-   * Where programs run. Defaults to `IframeExecutor`.
+   * Where programs run. Defaults to `IframeExecutor` in a page and to
+   * `WorkerExecutor` in Node and Bun.
    *
-   * `FunctionExecutor` runs in-process for environments with no DOM, and is
-   * explicitly not a security boundary — see its class comment.
+   * Only `IframeExecutor` is a sandbox. `WorkerExecutor` can stop a program
+   * that never yields, but the program has the process's access to files and
+   * the network. `FunctionExecutor` runs in-process for environments with no
+   * DOM, and is explicitly not a security boundary — see its class comment.
    */
   executor?: import('./executor.js').CodeExecutor;
   /**

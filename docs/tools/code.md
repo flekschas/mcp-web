@@ -1,7 +1,7 @@
 # Code Tool
 
 The code tool lets AI write a short JavaScript program that calls your tools as
-functions. MCP-Web runs the program in a sandbox and returns the result. This
+functions. MCP-Web runs the program and returns its result. This
 pattern is often called _code mode_, and it helps in two ways:
 
 - **Changing large state.** A program can read the state, change it, and write
@@ -47,16 +47,30 @@ await set_app(app);
 ```
 
 Each function call goes through the same handler and Zod validation as a direct
-tool call would, so the program can't do anything the tools don't allow.
+tool call would.
 
-The program runs in a sandboxed iframe that can only run scripts. It can't
-access your page, and it reaches your app only through the functions it was
-given.
+In a page, the program runs in a sandboxed iframe that can only run scripts. It
+can't access your page, and it reaches your app only through the functions it
+was given, so it can't do anything the tools don't allow. In Node and Bun, it
+runs in a worker thread by default, which is not a sandbox: see
+[Where Programs Run](#where-programs-run).
 
 ## When to Use the Code Tool
 
 Use the code tool when AI changes **large state** or has to **combine many
-tools** for one request.
+tools** for one request. Turn it on for any state with many tools, such as one
+with `expand: true` or `schemaSplit`, or when you wrap hand-crafted tools along
+with your state tools.
+
+Keep a tool out of the code tool if it has to
+[ask the user](/asking-the-user): tools called from a program can't, so a
+deletion that asks for confirmation would fail. Wrapped tools also share the
+code tool's annotations, such as `readOnlyHint`, instead of their own.
+
+When AI writes a whole state at once, such as a chart specification, the code
+tool doesn't help much: sending the state as JSON scored about the same. What
+helps there is describing a large schema compactly with a
+[schema index](/large-schema#schema-index).
 
 ::: tip What We Measured
 We compared interfaces on generating chart specifications in three chart
@@ -88,7 +102,7 @@ Add `codeMode` to your state tools, as shown in
 [efficient state tools](/efficient-state-tools#code-mode):
 
 ```typescript{1,9}
-import { createCodeMode } from '@mcp-web/tools/code';
+import { createCodeMode } from '@mcp-web/core/code';
 
 mcp.addStateTools({
   name: 'app',
@@ -114,7 +128,12 @@ removes both. `codeMode` works the same way with `createStateTools()`, and with
 `expand: true` the program calls the expanded tools instead.
 
 `createCodeMode()` accepts the options described in the rest of this guide, for
-example `createCodeMode({ signatures: 'lookup' })`.
+example `createCodeMode({ signatures: 'lookup' })`. It comes from its own entry
+point, `@mcp-web/core/code`, so apps that don't use code mode don't bundle the
+code tool. It's the same function as in `@mcp-web/tools/code`.
+
+With a [schema index](/large-schema#schema-index), the index is in the code
+tool's description, after the functions.
 
 ### Failed Programs Are Rolled Back
 
@@ -176,7 +195,8 @@ mcp.addCodeTool(new CodeTool({
 }));
 ```
 
-Here you supply the transaction yourself. `stateTransaction(get, set)` covers
+Here you supply the transaction yourself, and a schema index, if you want one,
+as `documentation: createSchemaIndex(...)`. `stateTransaction(get, set)` covers
 one state, and `combineTransactions()` snapshots and restores several together.
 `CodeTool` takes the same options as `createCodeMode()`, except that its
 `executor` is an instance (see [Where Programs Run](#where-programs-run)).
@@ -246,6 +266,10 @@ This adds a second tool, `get_code_app_signature`, which MCP-Web registers and
 removes together with the code tool. A program can only call a
 function after AI has looked it up.
 
+Lookup helps when AI needs only a few of many functions. For a state with one
+large schema, AI would look up the setter, and with it the whole schema, every
+time. Use a [schema index](/large-schema#schema-index) instead.
+
 ## Fixing Failed Programs
 
 AI usually fixes a failed program by sending it again with a few lines changed.
@@ -266,14 +290,18 @@ so.
 
 | Executor | Import | Use |
 |---|---|---|
-| `IframeExecutor` | `@mcp-web/tools/code` | Default. A sandboxed iframe in the browser. |
-| `WorkerExecutor` | `@mcp-web/tools/code/worker` | Node. A worker thread that can be stopped when a program never ends. |
-| `FunctionExecutor` | `@mcp-web/tools/code` | Tests. Runs in the same process. |
+| `IframeExecutor` | `@mcp-web/tools/code` | Default in a page. A sandboxed iframe. |
+| `WorkerExecutor` | `@mcp-web/tools/code/worker` | Default in Node and Bun, as in tests. A worker thread that can be stopped when a program never ends. |
+| `FunctionExecutor` | `@mcp-web/tools/code` | Trusted code anywhere. Runs in the same thread. |
+
+Node and Bun get the worker by default, and browser bundles never include it.
+Elsewhere, such as in a web worker, there is no default: programs fail with an
+error asking for an executor. To choose one yourself:
 
 ```typescript
-import { WorkerExecutor } from '@mcp-web/tools/code/worker';
+import { FunctionExecutor } from '@mcp-web/tools/code';
 
-createCodeMode({ executor: () => new WorkerExecutor() });
+createCodeMode({ executor: () => new FunctionExecutor() });
 ```
 
 `createCodeMode()` takes a function that creates the executor, so every code
@@ -282,7 +310,7 @@ tool it creates gets its own. `new CodeTool()` takes the executor itself.
 ::: danger Only the Iframe Is a Sandbox
 `WorkerExecutor` and `FunctionExecutor` run programs with full access to their
 process, including the file system and network in Node. Only use them with
-models and prompts you trust.
+models and prompts you trust. This includes the default in Node and Bun.
 :::
 
 Programs time out after 30 seconds by default. Change this with `timeout` (in

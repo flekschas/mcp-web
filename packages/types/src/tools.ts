@@ -148,6 +148,11 @@ export type CodeMode = <T>(state: {
   tools: ToolDefinitionZod[];
   get: () => T;
   set: (value: T) => void;
+  /**
+   * The schema index, when the state sets `schemaIndex`. The code tool's
+   * description should include it, since the setter's doesn't.
+   */
+  schemaIndex?: string;
 }) => CodeToolLike;
 
 /** Schema for tool definitions with JSON Schema */

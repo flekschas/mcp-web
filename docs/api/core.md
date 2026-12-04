@@ -487,12 +487,31 @@ expand?: boolean
 When true, generates expanded tools for arrays and records.
 
 ```ts
+schemaIndex?: string
+```
+
+A compact index of the schema from `createSchemaIndex`, which describes
+the schema to AI instead of the whole schema. This saves many tokens for a
+large schema such as a visualization grammar. The tools' schemas then
+leave out `schema`, but values are still checked against it.
+
+Index the format's official JSON Schema, which `schema` checks values
+against. An index of `z.toJSONSchema(schema)` works too, but AI doesn't
+know an app's own schema, and that use is untested.
+
+The setter's `value` is typed only as an object or an array when `schema`
+takes nothing else, and not at all otherwise.
+
+Only for a whole state, without `expand` or `schemaSplit`. In code mode,
+the index is in the code tool's description.
+
+```ts
 codeMode?: CodeMode
 ```
 
 Offers the generated tools through one code tool, so AI can combine them
 in a program. The getter is also registered on its own. Create it with
-`createCodeMode` from `@mcp-web/tools/code`.
+`createCodeMode` from `@mcp-web/core/code`.
 
 A failed program's changes to this state are undone by restoring a
 snapshot, so `get` must return a value `structuredClone` can copy.
@@ -704,6 +723,56 @@ config: CreateToolConfig<TInput, TOutput>
 ```
 
 The original config for type inference.
+
+### SchemaIndexRole
+
+*Interface* — `packages/core/src/schema-index.ts`
+
+A group of property names in the index, such as the encoding channels of a
+visualization grammar.
+
+**Properties:**
+
+```ts
+name: string
+```
+
+The role's name, e.g. `channels`.
+
+```ts
+key: string
+```
+
+The letter that marks the role's lines in the index, e.g. `C`.
+
+```ts
+patterns: readonly string[]
+```
+
+Case-insensitive regular expressions matched against definition names.
+A definition takes the first role with a matching pattern, or the root
+role if none matches. A property name is listed under the role whose
+definitions declare it most often, and a tie goes to the earlier role.
+
+### SchemaIndexOptions
+
+*Interface* — `packages/core/src/schema-index.ts`
+
+**Properties:**
+
+```ts
+maxBytes?: number
+```
+
+The most bytes the index may take with types added (default: 8 KiB). The
+names are always all listed, even beyond it.
+
+```ts
+roles?: readonly SchemaIndexRole[]
+```
+
+Groups property names by the role of the definitions that declare them.
+Without roles, names are listed in one alphabetical list.
 
 ### `ZodSchemasToToolsOptions<T>`
 
@@ -973,6 +1042,19 @@ by exposing semantically related state through one tool set.
 groupState<T>(atoms: T): GroupedState<T>
 ```
 
+### createSchemaIndex
+
+*Function* — `packages/core/src/schema-index.ts`
+
+Describes a JSON Schema compactly: every property name once, marked `*`
+where it is required in at least one place, then the TypeScript types of
+properties declared with the same schema everywhere, as many as fit in
+`maxBytes`. The names are always complete, even beyond `maxBytes`.
+
+```ts
+createSchemaIndex(schema: object, options: SchemaIndexOptions): string
+```
+
 ### createMutex
 
 *Function* — `packages/core/src/serialize.ts`
@@ -1121,6 +1203,12 @@ zodSchemasToTools<T>(options: ZodSchemasToToolsOptions<T>): ToolDefinitionZod[]
 *Variable* — `packages/core/src/elicitation.ts`
 
 The field that holds the answer to a question with choices.
+
+### VISUALIZATION_SCHEMA_ROLES
+
+*Variable* — `packages/core/src/schema-index.ts`
+
+Roles for visualization grammars such as Vega-Lite, Gosling and GenomeSpy.
 
 ### EphemeralContextSchema
 
