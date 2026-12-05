@@ -240,6 +240,8 @@ export function generateCodeToolDescription(
     hints?: string;
     /** The lookup tool's name, when signatures are looked up rather than listed. */
     lookup?: string;
+    /** Reference text added at the end. */
+    documentation?: string;
   } = {},
 ): string {
   const functions = options.lookup
@@ -265,6 +267,7 @@ export function generateCodeToolDescription(
         'and the run fails without a result.',
     ...(options.hints ? ['', 'Hints:', options.hints] : []),
     ...(options.patch ? ['', PATCH_USAGE] : []),
+    ...(options.documentation ? ['', '---', '', options.documentation] : []),
   ].join('\n');
 }
 

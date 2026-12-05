@@ -150,12 +150,12 @@ code; a Zod output schema always is.
 ## Large State: Code Mode
 
 When state is large or grows, add `codeMode: createCodeMode()` (from
-`@mcp-web/tools/code`). AI then gets the getter and a `code_<name>` tool that
-runs a program, which reads, changes, and writes the state in a sandbox. AI only
+`@mcp-web/core/code`). AI then gets the getter and a `code_<name>` tool that
+runs a program, which reads, changes, and writes the state. AI only
 writes the change, never the whole state:
 
 ```typescript
-import { createCodeMode } from '@mcp-web/tools/code';
+import { createCodeMode } from '@mcp-web/core/code';
 
 mcpWeb.addStateTools({
   name: 'todo_app',
@@ -171,11 +171,51 @@ When a program fails, the state is restored from a snapshot, so `get` must
 return a value `structuredClone` can copy (e.g. `$state.snapshot(app)` in
 Svelte).
 
+Programs run in a sandboxed iframe in a page and in a worker thread in Node and
+Bun, such as in tests. Only the iframe is a sandbox: the worker has the
+process's access to files and the network. Elsewhere, such as in a web worker,
+pass `executor`.
+
+Tools called from a program can't ask the user, so keep a tool that needs
+`elicit` or an `onBeforeChange` confirmation out of code mode.
+
 `expand: true` instead generates add/set/delete tools for arrays and records.
 Usually code mode makes it unnecessary. Use it when AI-written code can't run,
-or when the schema is too large to describe as one type (then combine it with
-`codeMode`). See [efficient state tools](https://mcp-web.dev/efficient-state-tools)
-and the [code tool](https://mcp-web.dev/tools/code).
+or when the schema is too large to describe as one type. Any state with many
+tools, from `expand` or `schemaSplit`, should also use `codeMode`: one code
+tool over many small tools cut tokens by about 90% in our experiments. See
+[efficient state tools](https://mcp-web.dev/efficient-state-tools) and the
+[code tool](https://mcp-web.dev/tools/code).
+
+## Large Schemas: Schema Index
+
+When the state follows a large format that AI already knows and that has an
+official JSON Schema, such as a chart grammar, AI writes the whole state at
+once, and JSON works as well as code mode. Describe the schema with a compact
+index instead of in full:
+
+```typescript
+import { createSchemaIndex, VISUALIZATION_SCHEMA_ROLES } from '@mcp-web/core';
+import vegaLiteSchema from 'vega-lite/vega-lite-schema.json';
+
+mcpWeb.addStateTools({
+  name: 'spec',
+  description: 'The Vega-Lite spec of the chart',
+  schema: SpecSchema,
+  get: () => store.spec,
+  set: (value) => { store.spec = value; },
+  schemaIndex: createSchemaIndex(vegaLiteSchema, {
+    roles: VISUALIZATION_SCHEMA_ROLES, // Only for chart grammars
+  }),
+});
+```
+
+The index lists every property name and as many property types as fit in
+8 KiB. The setter then takes any object as `value` and still validates it
+against `schema`. It works for whole states only, not with `expand` or
+`schemaSplit`. It hasn't been tested on an app's own schema, which AI doesn't
+know, and for less familiar formats, hints from past errors helped more. See
+[large schemas](https://mcp-web.dev/large-schema#schema-index).
 
 ### System-Generated Fields
 
@@ -196,7 +236,8 @@ const TodoSchema = z.object({
 ### Schema Design
 - **Size**: 5-20 properties per setter tool
 - **Depth**: Keep schemas flat
-- **Large state**: Use `codeMode`; `expand: true` only for narrow cases
+- **Large state**: Use `codeMode`; `expand: true` only for narrow cases, and then with `codeMode`
+- **Large known format**: Use `schemaIndex` with `createSchemaIndex()` on its official JSON Schema
 - **Descriptions**: Use `.describe()` on objects and properties
 
 ### State Architecture

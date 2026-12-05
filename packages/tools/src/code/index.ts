@@ -1,10 +1,10 @@
 import type { CodeMode, Elicit, ToolDefinitionZod } from '@mcp-web/types';
 import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
+import { createDefaultExecutor } from '#default-executor';
 import { BaseTool } from '../base.js';
 import { generateCodeToolDescription } from './description.js';
 import type { CodeExecutor } from './executor.js';
-import { IframeExecutor } from './iframe-executor.js';
 import { SignatureLookupTool } from './lookup.js';
 import {
   type PatchOp,
@@ -16,7 +16,6 @@ import {
 } from './patch.js';
 import { stateTransaction, type Transaction } from './transaction.js';
 import type { CodeRunRecord, CodeToolOptions } from './types.js';
-import { validateAndTransformCode } from './validate.js';
 
 const DEFAULT_TIMEOUT = 30_000;
 /** Groups of invalid calls shown with their problem; the rest by position only. */
@@ -191,6 +190,7 @@ export class CodeTool extends BaseTool<
         validationErrors: this.#validationErrors,
         hints: options.hints?.description,
         lookup: this.#lookupTool?.name,
+        documentation: options.documentation,
       });
 
     // The plain schema is a narrowing of the patchable one — the handler
@@ -199,9 +199,9 @@ export class CodeTool extends BaseTool<
       ? PatchableCodeInputSchema
       : (PlainCodeInputSchema as unknown as CodeInputSchema);
 
-    // Iframe by default: it is the only executor that is a real sandbox, so
-    // anything running untrusted code gets it without opting in.
-    this.#executor = options.executor ?? new IframeExecutor();
+    // A sandboxed iframe in a page, so anything running untrusted code gets a
+    // real sandbox without opting in, and a worker thread in Node and Bun.
+    this.#executor = options.executor ?? createDefaultExecutor();
     this.#transaction = options.transaction ?? null;
   }
 
@@ -402,6 +402,31 @@ export class CodeTool extends BaseTool<
           timer = setTimeout(() => resolve(false), timeoutMs);
         }),
       ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Loads the parser, which apps download on the first run, not up front.
+   * Resolves with an error message if loading fails or outlasts `timeoutMs`.
+   */
+  async #loadParser(
+    timeoutMs: number,
+  ): Promise<typeof import('./validate.js') | string> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        import('./validate.js'),
+        new Promise<string>((resolve) => {
+          timer = setTimeout(
+            () => resolve('Loading the code parser took too long'),
+            timeoutMs,
+          );
+        }),
+      ]);
+    } catch (err) {
+      return `Loading the code parser failed (${errorMessage(err)})`;
     } finally {
       clearTimeout(timer);
     }
@@ -667,7 +692,11 @@ export class CodeTool extends BaseTool<
     this.#invalidCalls = [];
     this.#thrownInvalidCalls = [];
 
-    const validation = validateAndTransformCode(code);
+    const parser = await this.#loadParser(remaining());
+    if (typeof parser === 'string') {
+      return this.#fail(code, `${parser}, so nothing was run.`, record);
+    }
+    const validation = parser.validateAndTransformCode(code);
 
     if (!validation.valid) {
       const problem = validation.error ?? 'Invalid program';
@@ -878,12 +907,15 @@ export function createCodeMode(
     executor?: () => CodeExecutor;
   } = {},
 ): CodeMode {
-  return ({ name, getter, tools, get, set }) => {
+  return ({ name, getter, tools, get, set, schemaIndex }) => {
     const readFirst = `Read the current state with the \`${getter.name}\` tool before changing it.`;
     return new CodeTool({
       ...options,
       name: options.name ?? `code_${name}`,
       executor: options.executor?.(),
+      documentation:
+        [options.documentation, schemaIndex].filter(Boolean).join('\n\n') ||
+        undefined,
       hints: {
         ...options.hints,
         description: [readFirst, options.hints?.description]

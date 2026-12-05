@@ -6,6 +6,13 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "imports": {
+    "#default-executor": {
+      "types": "./dist/code/default-executor.d.ts",
+      "node": "./dist/code/default-executor.node.js",
+      "default": "./dist/code/default-executor.js"
+    }
+  },
   "exports": {
     ".": {
       "import": "./dist/index.js",

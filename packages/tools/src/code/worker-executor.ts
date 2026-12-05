@@ -33,9 +33,13 @@ import type { CodeExecutor, ExecutionRequest } from './executor.js';
  * Inlined rather than shipped as a file because the path would have to survive
  * the TypeScript build, bundlers, and being installed as a dependency — three
  * chances to resolve to nothing at the moment a program needs to run.
+ *
+ * The worker inherits Node's flags, so it runs as an ES module under
+ * `--input-type=module` and as CommonJS otherwise. `getBuiltinModule` works in
+ * both, unlike `require` or `import`.
  */
 const WORKER_SOURCE = `
-const { parentPort } = require('node:worker_threads');
+const { parentPort } = process.getBuiltinModule('node:worker_threads');
 const pending = new Map();
 let nextCallId = 0;
 
@@ -128,7 +132,8 @@ export class WorkerExecutor implements CodeExecutor {
       };
 
       const onMessage = (message: FromWorker) => {
-        if (message.type === 'done') return settle(() => resolve(message.value));
+        if (message.type === 'done')
+          return settle(() => resolve(message.value));
         if (message.type === 'failed') {
           return settle(() => reject(new Error(message.message)));
         }
@@ -158,7 +163,9 @@ export class WorkerExecutor implements CodeExecutor {
       // an anomaly.
       const onExit = () =>
         settle(() =>
-          reject(new Error('The sandbox was stopped before the program finished.')),
+          reject(
+            new Error('The sandbox was stopped before the program finished.'),
+          ),
         );
 
       worker.on('message', onMessage);

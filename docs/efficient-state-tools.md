@@ -89,7 +89,7 @@ cases, described in [When to Use Which](#when-to-use-which).
 Add `codeMode` to your state tools:
 
 ```typescript{1,10}
-import { createCodeMode } from '@mcp-web/tools/code';
+import { createCodeMode } from '@mcp-web/core/code';
 
 mcp.addStateTools({
   name: 'app',
@@ -218,13 +218,18 @@ few narrow cases:
   describes the state to AI as one type that `set_app` accepts. Expanded tools
   split it into small, focused functions instead. In our experiments with
   chart specifications, splitting helped only for the format models knew
-  least, and lowered quality or raised costs for the others.
+  least, and lowered quality or raised costs for the others. Try a
+  [schema index](/large-schema#schema-index) first, which describes a large
+  schema in a few kilobytes.
 
-You can combine both: with `expand: true` and `codeMode`, AI calls the expanded
-tools as functions in a program. This makes sense for the large-schema case
-above, especially with
+When you use expanded tools, also use code mode: with `expand: true` and
+`codeMode`, AI calls the expanded tools as functions in a program. In our
+experiments, wrapping many small tools in a code tool cut total tokens by about
+90% at similar quality. With very many tools, add
 [signature lookup](/tools/code#large-tool-sets) so AI only reads the functions
 it needs.
+Tools called from a program can't [ask the user](/asking-the-user), so leave
+code mode out for a state whose changes need the user's confirmation.
 
 The rest of this guide covers expanded tools in detail.
 

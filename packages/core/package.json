@@ -10,25 +10,9 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./integrations/jotai": {
-      "types": "./dist/integrations/jotai.d.ts",
-      "import": "./dist/integrations/jotai.js"
-    },
-    "./integrations/react": {
-      "types": "./dist/integrations/react.d.ts",
-      "import": "./dist/integrations/react.js"
-    },
-    "./tools/screenshot": {
-      "types": "./dist/tools/screenshot.d.ts",
-      "import": "./dist/tools/screenshot.js"
-    },
-    "./tools/python": {
-      "types": "./dist/tools/python.d.ts",
-      "import": "./dist/tools/python.js"
-    },
-    "./tools/dom": {
-      "types": "./dist/tools/dom.d.ts",
-      "import": "./dist/tools/dom.js"
+    "./code": {
+      "types": "./dist/code.d.ts",
+      "import": "./dist/code.js"
     }
   },
   "files": [
@@ -43,6 +27,7 @@
   "dependencies": {
     "@mcp-web/bridge": "workspace:*",
     "@mcp-web/decompose-zod-schema": "workspace:*",
+    "@mcp-web/tools": "workspace:*",
     "@mcp-web/types": "workspace:*",
     "@modelcontextprotocol/ext-apps": "^1.7.5",
     "@modelcontextprotocol/sdk": "catalog:",
@@ -51,7 +36,6 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@mcp-web/tools": "workspace:*",
     "@types/json-schema": "^7.0.15",
     "@types/react": "catalog:",
     "typescript": "catalog:"

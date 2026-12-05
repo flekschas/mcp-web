@@ -2,6 +2,9 @@
 
 `@mcp-web/core`:
 
+- feat: `createSchemaIndex()` describes a JSON Schema in about 8 KiB: every property name once, then the types of as many properties as fit. Pass it as the new `schemaIndex` option of `createStateTools` and `addStateTools`, and the setter's `value` is typed only as an object or array (or not at all, if the schema takes other values) and has the index in its description instead of the schema, while values and the getter's results are still checked against `schema`. In code mode, the index is in the code tool's description. `VISUALIZATION_SCHEMA_ROLES` groups the names of chart grammars by role
+- feat: `@mcp-web/core/code` exports `createCodeMode`, so code mode needs no import from `@mcp-web/tools`
+- fix: the package no longer exports `./integrations/*` and `./tools/*` paths that didn't exist
 - feat: `asksUser` option of `createStateTools` and `addStateTools`. Set it when `onBeforeChange` asks the user to confirm, and the generated tools that change the state tell AI that the app may ask, so it doesn't ask in the chat first
 - feat: with `onBeforeChange`, results list the user's answers to yes-or-no questions and choices as `userAnswers`, and a change the hook rejects right after the user said no returns `{ success: false, reason }` instead of failing the call
 - fix: setters without `expand` no longer drop the note that the app stored a different value
@@ -10,8 +13,16 @@
 
 `@mcp-web/tools`:
 
+- feat: the code tool loads its JavaScript parser when it first runs a program, so a page with code mode loads about 35 KB (gzip) less up front. If loading fails or outlasts the call's timeout, the call fails and nothing runs
+- feat: in Node and Bun, a code tool runs programs in a worker thread by default, as `WorkerExecutor`. Pages still use the sandboxed iframe, and elsewhere, such as in a web worker, programs of a code tool without an `executor` fail with an error asking for one. The worker isn't a sandbox: programs have the process's access to files and the network
+- feat: `documentation` option of `CodeTool` and `createCodeMode()`, added to the end of the description
+- fix: `WorkerExecutor` also starts when Node runs an ES module from standard input or `-e`, as with `--input-type=module`
 - feat: `BaseTool` has an `annotations` getter that subclasses can override, and `definition` includes it
 - feat: the signature lookup tool of `CodeTool` is marked read-only
+
+`@mcp-web/types`:
+
+- feat: a `CodeMode` gets the state's `schemaIndex`, to add to the code tool's description
 
 `@mcp-web/app`:
 
