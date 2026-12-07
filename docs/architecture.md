@@ -253,21 +253,21 @@ For details on how to use and implement frontend-triggered queries see our
 
   #mcp-web-architecture {
     width: 100%;
-    background-image: url(https://storage.googleapis.com/mcp-web/mcp-web-architecture-light.svg)
+    background-image: url(https://data.mcp-web.dev/mcp-web-architecture-light.svg)
   }
   #mcp-web-architecture div { padding-top: 20% }
 
   :root.dark #mcp-web-architecture {
-    background-image: url(https://storage.googleapis.com/mcp-web/mcp-web-architecture-dark.svg)
+    background-image: url(https://data.mcp-web.dev/mcp-web-architecture-dark.svg)
   }
 
   #classic-architecture {
     width: 100%;
-    background-image: url(https://storage.googleapis.com/mcp-web/classic-architecture-light.svg)
+    background-image: url(https://data.mcp-web.dev/classic-architecture-light.svg)
   }
   #classic-architecture div { padding-top: 20% }
 
   :root.dark #classic-architecture {
-    background-image: url(https://storage.googleapis.com/mcp-web/classic-architecture-dark.svg)
+    background-image: url(https://data.mcp-web.dev/classic-architecture-dark.svg)
   }
 </style>

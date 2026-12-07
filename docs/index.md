@@ -18,23 +18,24 @@ features:
   - title: AI Controllable Frontend Apps
     details: Expose state, actions, and UIs as MCP tools and apps without backend changes to enable AI agents to control your app.
     icon:
-      light: https://storage.googleapis.com/mcp-web/ai-to-frontend-light.svg
-      dark: https://storage.googleapis.com/mcp-web/ai-to-frontend-dark.svg
+      light: https://data.mcp-web.dev/ai-to-frontend-light.svg
+      dark: https://data.mcp-web.dev/ai-to-frontend-dark.svg
 
   - title: Frontend-Triggered AI Queries
     details: Query AI agents from your frontend using the same tools it exposes, enabling bidirectional integration from a single interface.
     icon:
-      light: https://storage.googleapis.com/mcp-web/frontend-to-ai-light.svg
-      dark: https://storage.googleapis.com/mcp-web/frontend-to-ai-dark.svg
+      light: https://data.mcp-web.dev/frontend-to-ai-light.svg
+      dark: https://data.mcp-web.dev/frontend-to-ai-dark.svg
 
   - title: Human-AI Parity
     details: Ensure both humans and AI interact through the same state interface to preserve user agency while enabling automation.
     icon:
-      light: https://storage.googleapis.com/mcp-web/human-ai-parity-light.svg
-      dark: https://storage.googleapis.com/mcp-web/human-ai-parity-dark.svg
+      light: https://data.mcp-web.dev/human-ai-parity-light.svg
+      dark: https://data.mcp-web.dev/human-ai-parity-dark.svg
 
-  - title: Auto-Generate Efficient Tools
-    details: Generate targeted CRUD tools from Zod schemas for token-efficient operations.
+  - title: Code Mode for Large State
+    details: Let AI change large state or combine many tools in one short program that runs in a sandbox, so the state never has to pass through AI.
+    link: /tools/code
 
   - title: Multiple Browser Sessions
     details: Let AI interact with multiple browser sessions of your frontend app independently.

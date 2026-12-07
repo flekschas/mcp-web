@@ -16,10 +16,10 @@ export const videoColorModeSrcSwitcher = () => {
 
         video
           .querySelector('source')
-          ?.setAttribute('src', `https://storage.googleapis.com/mcp-web/${name}-${suffix}.mp4`);
+          ?.setAttribute('src', `https://data.mcp-web.dev/${name}-${suffix}.mp4`);
 
         if (video.getAttribute('poster')) {
-          video.setAttribute('poster', `background-image: url(https://storage.googleapis.com/mcp-web/${name}-${suffix}.jpg`);
+          video.setAttribute('poster', `background-image: url(https://data.mcp-web.dev/${name}-${suffix}.jpg`);
         }
 
         video.pause();

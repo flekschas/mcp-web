@@ -311,11 +311,11 @@ const colors = computed(() => isDarkMode.value ? darkColors.value : lightColors.
         muted
         playsinline
         data-name="teaser"
-        poster="https://storage.googleapis.com/mcp-web/teaser-720p.jpg"
+        poster="https://data.mcp-web.dev/teaser-v2-720p.jpg"
         class="teaser"
       >
         <source
-          src="https://storage.googleapis.com/mcp-web/teaser-720p.mp4"
+          src="https://data.mcp-web.dev/teaser-v2-720p.mp4"
           type="video/mp4"
         />
       </video>
