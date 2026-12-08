@@ -6,7 +6,7 @@ app fully AI controllable by exposing its state as tools using a single function
 
 <video autoplay loop muted playsinline width="1256" data-name="todo">
   <source
-    src="https://storage.googleapis.com/mcp-web/todo-1080p.mp4"
+    src="https://data.mcp-web.dev/todo-v2-1080p.mp4"
     type="video/mp4"
   />
 </video>

@@ -6,7 +6,7 @@ the existing state with [Jotai](https://jotai.org/) to make it AI-controllable.
 
 <video autoplay loop muted playsinline width="1256" data-name="higlass">
   <source
-    src="https://storage.googleapis.com/mcp-web/higlass-1080p.mp4"
+    src="https://data.mcp-web.dev/higlass-v2-1080p.mp4"
     type="video/mp4"
   />
 </video>

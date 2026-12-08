@@ -8,7 +8,7 @@ to make moves for you.
 
 <video autoplay loop muted playsinline width="1256" data-name="checkers">
   <source
-    src="https://storage.googleapis.com/mcp-web/checkers-1080p.mp4"
+    src="https://data.mcp-web.dev/checkers-v2-1080p.mp4"
     type="video/mp4"
   />
 </video>
